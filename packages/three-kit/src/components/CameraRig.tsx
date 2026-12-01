@@ -7,13 +7,19 @@ export interface CameraRigProps {
   readonly focusPoint: readonly [number, number, number];
   readonly isOverworldOverview: boolean;
   readonly isStoryMode: boolean;
+  readonly controlsLocked?: boolean;
 }
 
 /**
  * Smoothly glides between the wide sunlit archipelago overview and cozy close-ups
  * on individual story islands while keeping damped 360-degree mouse orbit silky.
  */
-export function CameraRig({ focusPoint, isOverworldOverview, isStoryMode }: CameraRigProps) {
+export function CameraRig({
+  focusPoint,
+  isOverworldOverview,
+  isStoryMode,
+  controlsLocked = false,
+}: CameraRigProps) {
   const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
   const { camera } = useThree();
   const isTransitioning = useRef(true);
@@ -60,6 +66,7 @@ export function CameraRig({ focusPoint, isOverworldOverview, isStoryMode }: Came
   return (
     <OrbitControls
       ref={controlsRef}
+      enabled={!controlsLocked}
       enableDamping
       dampingFactor={0.05}
       enablePan={false}
