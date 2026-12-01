@@ -1,6 +1,6 @@
 "use client";
 
-import type { CosmodromeAudioEngine } from "@cosmodrome/audio-engine";
+import type { CosmodromeAudioEngine, VoiceStatus } from "@cosmodrome/audio-engine";
 import {
   ARTIFACT_CATALOG,
   ARTIFACT_IDS,
@@ -25,13 +25,13 @@ import {
   Gamepad2,
   Lock,
   Map as MapIcon,
-  MessageCircleHeart,
+  Mic,
+  MicOff,
   Palette,
   Radio,
   RefreshCw,
   ScanLine,
   ScrollText,
-  Send,
   ShieldCheck,
   Sparkles,
   Sun,
@@ -78,19 +78,16 @@ export interface CosmodromeShellProps {
   readonly onCompleteTask: (taskId: string, artifactReward?: ArtifactId) => void;
   readonly guideEnabled: boolean;
   readonly onToggleGuideEnabled: () => void;
-  readonly spiritDialogOpen: boolean;
-  readonly onToggleSpiritDialog: () => void;
-  readonly onCloseSpiritDialog: () => void;
+  readonly voiceStatus: VoiceStatus;
+  readonly petVoiceEnabled: boolean;
+  readonly onTogglePetVoice: () => void;
+  readonly onStartVoiceTalk: () => void;
+  readonly onReadCurrentStep: () => void;
+  readonly onUnlockExperience: (withAudio: boolean, openBrief?: boolean) => Promise<void>;
   readonly chapterBanner: string | null;
   readonly storyActions: StoryPanelActions;
   readonly audioEngine: CosmodromeAudioEngine;
   readonly children: ReactNode;
-}
-
-interface ChatMessage {
-  readonly id: string;
-  readonly role: "spirit" | "traveler";
-  readonly text: string;
 }
 
 const ISLAND_ICONS: Record<IslandId, ReactNode> = {
@@ -119,29 +116,6 @@ const JOURNAL_PAGES = [
   },
 ] as const;
 
-function answerSpiritQuestion(islandId: IslandId, query: string): string {
-  const q = query.toLowerCase();
-  const island = ISLANDS[islandId];
-
-  if (q.includes("go") || q.includes("backend") || q.includes("gateway") || q.includes("redis")) {
-    return "Beneath the sea run two Go microservices: `gateway-edge` (Redis Lua sliding-window rate limits, CORS, W3C traces) and `passport-svc` (EdDSA Ed25519 JWTs + refresh-reuse family revocation).";
-  }
-  if (q.includes("security") || q.includes("auth") || q.includes("jwt") || q.includes("chest")) {
-    return "Your Traveler's Satchel holds an HttpOnly Ed25519 Passport! Replaying an old refresh cookie revokes the whole token family automatically inside Postgres.";
-  }
-  if (q.includes("sound") || q.includes("audio") || q.includes("music")) {
-    return "All ambient island soundscapes and chimes are generated live via Web Audio synthesis (0 KB MP3s) and glide behind a cozy 650 Hz low-pass filter when you read your Brief.";
-  }
-  if (q.includes("sid") || q.includes("who") || q.includes("author")) {
-    return "Cosmodrome was built by Siddharth Shakya (`@musxsid`)—fusing 3D art, playful game feel, procedural audio, and distributed Go engineering.";
-  }
-  if (q.includes("free") || q.includes("skip") || q.includes("walkthrough") || q.includes("control")) {
-    return "Click 'Free Roam' at the top right anytime to turn off my step-by-step walkthrough and explore freely. Use `1–5` to sail, `X` for X-Ray, `M` for Sound, and `Cmd+K` for Brief!";
-  }
-
-  return `${island.companion.name}: ${island.summary} Try finishing the 3 chapter quests in your scroll, or switch islands from the compass dock below!`;
-}
-
 export function CosmodromeShell({
   activeIsland,
   isStoryMode,
@@ -160,9 +134,12 @@ export function CosmodromeShell({
   onCompleteTask,
   guideEnabled,
   onToggleGuideEnabled,
-  spiritDialogOpen,
-  onToggleSpiritDialog,
-  onCloseSpiritDialog,
+  voiceStatus,
+  petVoiceEnabled,
+  onTogglePetVoice,
+  onStartVoiceTalk,
+  onReadCurrentStep,
+  onUnlockExperience,
   chapterBanner,
   storyActions,
   audioEngine,
@@ -175,37 +152,15 @@ export function CosmodromeShell({
   const [journalPage, setJournalPage] = useState(0);
   const [xrayOpen, setXrayOpen] = useState(false);
   const [muted, setMuted] = useState(true);
-  const [volume, setVolume] = useState(0.55);
   const [rotating, setRotating] = useState(false);
-  const [chatInput, setChatInput] = useState("");
   const [lanternInput, setLanternInput] = useState("");
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    { id: "init-hub", role: "spirit", text: ISLANDS.hub.companion.greeting },
-  ]);
 
   const eqRefs = useRef<(HTMLSpanElement | null)[]>([]);
-  const chatEndRef = useRef<HTMLDivElement | null>(null);
   const island = ISLANDS[activeIsland];
 
-  // Current active guided task inside the active island
   const nextTaskIndex = island.tasks.findIndex((t) => !completedTasks.includes(t.id));
   const currentTask = nextTaskIndex >= 0 ? island.tasks[nextTaskIndex]! : null;
   const chapterComplete = nextTaskIndex === -1;
-
-  useEffect(() => {
-    const greeting = ISLANDS[activeIsland].companion.greeting;
-    setMessages((prev) => {
-      const last = prev[prev.length - 1];
-      if (last?.role === "spirit" && last.text === greeting) return prev;
-      return [...prev.slice(-4), { id: `g-${activeIsland}-${Date.now()}`, role: "spirit", text: greeting }];
-    });
-  }, [activeIsland]);
-
-  useEffect(() => {
-    if (spiritDialogOpen) {
-      chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-    }
-  }, [messages, spiritDialogOpen]);
 
   useEffect(() => {
     audioEngine.setMuffled(briefOpen || satchelOpen || journalOpen || airlockOpen);
@@ -229,7 +184,6 @@ export function CosmodromeShell({
         setBriefOpen(false);
         setSatchelOpen(false);
         setJournalOpen(false);
-        onCloseSpiritDialog();
         return;
       }
 
@@ -248,9 +202,8 @@ export function CosmodromeShell({
       } else if (lower === "x") {
         audioEngine.playSfx("scanner");
         setXrayOpen((p) => !p);
-      } else if (lower === "c") {
-        audioEngine.playSfx("click");
-        onToggleSpiritDialog();
+      } else if (lower === "v") {
+        onStartVoiceTalk();
       } else {
         const num = Number(e.key);
         if (num >= 1 && num <= ISLAND_IDS.length) {
@@ -262,7 +215,7 @@ export function CosmodromeShell({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [audioEngine, onCloseSpiritDialog, onSailToIsland, onToggleSpiritDialog]);
+  }, [audioEngine, onSailToIsland, onStartVoiceTalk]);
 
   useEffect(() => {
     const spectrum = new Uint8Array(16);
@@ -285,10 +238,8 @@ export function CosmodromeShell({
 
   const enterWorld = async (withSound: boolean, openBrief = false) => {
     setAirlockOpen(false);
-    await audioEngine.unlock(withSound);
     setMuted(!withSound);
-    audioEngine.setBiome(ISLANDS[activeIsland].audioBiome);
-    if (withSound) audioEngine.playSfx("chime");
+    await onUnlockExperience(withSound, openBrief);
     if (openBrief) setBriefOpen(true);
   };
 
@@ -361,26 +312,6 @@ export function CosmodromeShell({
     }
   };
 
-  const askSpirit = (promptText: string, preset?: string) => {
-    const trimmed = promptText.trim();
-    if (!trimmed) return;
-    audioEngine.playSfx("tick");
-    const reply = preset ?? answerSpiritQuestion(activeIsland, trimmed);
-    setMessages((prev) => [
-      ...prev.slice(-6),
-      { id: `t-${Date.now()}`, role: "traveler", text: trimmed },
-      { id: `s-${Date.now() + 1}`, role: "spirit", text: reply },
-    ]);
-  };
-
-  const handleChatSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!chatInput.trim()) return;
-    const text = chatInput;
-    setChatInput("");
-    askSpirit(text);
-  };
-
   const handleLanternSubmit = (e: FormEvent) => {
     e.preventDefault();
     const note = lanternInput.trim() || "Safe travels!";
@@ -429,6 +360,47 @@ export function CosmodromeShell({
 
         {/* Top-Right Cozy Controls */}
         <nav aria-label="World Controls" className="pointer-events-auto flex flex-wrap items-center gap-2">
+          {/* Interactive Voice Mic Button to Talk to Your Pet Companion */}
+          <button
+            type="button"
+            onClick={onStartVoiceTalk}
+            title="Speak to your Pet Companion (V)"
+            className={`inline-flex items-center gap-1.5 rounded-full border-2 px-3.5 py-1.5 text-xs font-bold shadow-[0_3px_0_rgba(120,82,42,0.15)] transition active:translate-y-0.5 ${
+              voiceStatus === "listening"
+                ? "animate-pulse border-[#10b981] bg-[#d1fae5] text-[#065f46]"
+                : voiceStatus === "speaking"
+                  ? "border-[#f59e0b] bg-[#fef3c7] text-[#92400e]"
+                  : "border-[#e7d5b8] bg-[#fffaf0]/90 text-[#2b1e16] hover:bg-[#fff5e0]"
+            }`}
+          >
+            {voiceStatus === "unsupported" ? (
+              <MicOff className="h-3.5 w-3.5 text-[#9c8266]" />
+            ) : (
+              <Mic className="h-3.5 w-3.5" style={{ color: island.accentHex }} />
+            )}
+            <span>
+              {voiceStatus === "listening"
+                ? "Listening..."
+                : voiceStatus === "speaking"
+                  ? `${island.companion.name} Speaking...`
+                  : `Talk to ${island.companion.name}`}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onTogglePetVoice}
+            title="Toggle Pet Spoken Voice"
+            className={`inline-flex items-center gap-1 rounded-full border-2 px-2.5 py-1.5 text-xs font-semibold shadow-[0_3px_0_rgba(120,82,42,0.14)] transition ${
+              petVoiceEnabled
+                ? "border-[#e7d5b8] bg-[#fffaf0]/90 text-[#059669]"
+                : "border-[#e7d5b8] bg-[#fffaf0]/70 text-[#8c7156]"
+            }`}
+          >
+            {petVoiceEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+            <span className="hidden lg:inline">Pet Voice</span>
+          </button>
+
           <button
             type="button"
             onClick={() => {
@@ -456,25 +428,9 @@ export function CosmodromeShell({
             className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#e7d5b8] bg-[#fffaf0]/90 px-3 py-1.5 text-xs font-semibold text-[#5c432d] shadow-[0_3px_0_rgba(120,82,42,0.14)] transition hover:bg-[#fff5e0]"
           >
             <Sun className="h-3.5 w-3.5 text-[#f59e0b]" />
-            <span className="hidden sm:inline capitalize">
+            <span className="hidden md:inline capitalize">
               {mood === "auto" ? "Zone Sky" : mood}
             </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              audioEngine.playSfx("click");
-              onToggleSpiritDialog();
-            }}
-            className={`inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-1.5 text-xs font-semibold shadow-[0_3px_0_rgba(120,82,42,0.14)] transition ${
-              spiritDialogOpen
-                ? "border-[#fbbf24] bg-[#fffbeb] text-[#2b1e16]"
-                : "border-[#e7d5b8] bg-[#fffaf0]/90 text-[#5c432d] hover:bg-[#fff5e0]"
-            }`}
-          >
-            <MessageCircleHeart className="h-3.5 w-3.5" style={{ color: island.accentHex }} />
-            <span className="hidden sm:inline">{island.companion.name}</span>
           </button>
 
           <button
@@ -491,7 +447,7 @@ export function CosmodromeShell({
             }`}
           >
             <ScanLine className="h-3.5 w-3.5" />
-            <span className="hidden md:inline">X-Ray</span>
+            <span className="hidden lg:inline">X-Ray</span>
           </button>
 
           <button
@@ -565,10 +521,10 @@ export function CosmodromeShell({
         </aside>
       )}
 
-      {/* Default Guided Story Walkthrough & Per-Island Interactive Quest Scroll */}
+      {/* Guided Pet Story Scroll (ON by Default; Toggled Off in Free Roam) */}
       {guideEnabled && (
         <aside
-          aria-label="Kori Story Guide and Quests"
+          aria-label="Pet Story Guide and Quests"
           className="fixed bottom-24 left-4 z-20 w-[calc(100vw-2rem)] max-w-sm rounded-3xl border-2 border-[#e7d5b8] bg-[#fffaf0]/95 p-4 shadow-[0_8px_0_rgba(120,82,42,0.18)] backdrop-blur-xl md:left-6"
         >
           <header className="flex items-center justify-between gap-2">
@@ -581,15 +537,25 @@ export function CosmodromeShell({
                 {island.companion.name} — {island.companion.title}
               </h2>
             </span>
-            <span className="rounded-full bg-[#fef3c7] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#92400e]">
-              {chapterComplete ? "Chapter Clear" : `Step ${nextTaskIndex + 1} / ${island.tasks.length}`}
+            <span className="inline-flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onReadCurrentStep}
+                title={`Hear ${island.companion.name} read this step`}
+                className="rounded-full bg-[#fef3c7] p-1 text-[#92400e] hover:bg-[#fde68a]"
+              >
+                <Volume2 className="h-3.5 w-3.5" />
+              </button>
+              <span className="rounded-full bg-[#fef3c7] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#92400e]">
+                {chapterComplete ? "Chapter Clear" : `Step ${nextTaskIndex + 1} / ${island.tasks.length}`}
+              </span>
             </span>
           </header>
 
           <p className="mt-2 text-xs leading-relaxed text-[#4a3525]">
             {currentTask
               ? currentTask.spiritInstruction
-              : `Wonderful job, traveler! Every quest in ${island.name} is complete. Pick another island in the compass dock below—or toggle 'Free Roam' anytime!`}
+              : `Wonderful job, traveler! Every quest in ${island.name} is complete. Tap or drag ${island.companion.name}, or sail onward from the compass dock!`}
           </p>
 
           {/* Primary Interactive Story Action Button */}
@@ -740,82 +706,11 @@ export function CosmodromeShell({
               );
             })}
           </ol>
-        </aside>
-      )}
 
-      {/* Interactive Kori Spirit Chat Drawer */}
-      {spiritDialogOpen && (
-        <aside
-          aria-label="Kori Spirit Dialogue"
-          className="fixed bottom-24 right-4 z-30 flex w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-3xl border-2 border-[#e7d5b8] bg-[#fffaf0]/95 shadow-2xl backdrop-blur-xl md:right-6"
-        >
-          <header className="flex items-center justify-between border-b border-[#e7d5b8] bg-[#fef3c7]/70 px-4 py-3">
-            <span className="flex items-center gap-2">
-              <span
-                className="h-3 w-3 rounded-full"
-                style={{ backgroundColor: island.companion.spiritColor }}
-              />
-              <h3 className="font-display text-sm font-bold text-[#2b1e16]">
-                {island.companion.name}
-              </h3>
-              <span className="text-[11px] font-medium text-[#7c5c3e]">
-                • {island.companion.vibeTag}
-              </span>
-            </span>
-            <button
-              type="button"
-              onClick={onCloseSpiritDialog}
-              className="rounded-lg p-1 text-[#7c5c3e] hover:bg-[#fde68a]"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </header>
-
-          <section className="max-h-52 space-y-2 overflow-y-auto p-4 text-xs">
-            {messages.map((msg) => (
-              <p
-                key={msg.id}
-                className={`rounded-2xl px-3.5 py-2 leading-relaxed ${
-                  msg.role === "spirit"
-                    ? "border border-[#e7d5b8] bg-white text-[#2b1e16]"
-                    : "ml-6 bg-[#fde68a] font-medium text-[#2b1e16]"
-                }`}
-              >
-                {msg.text}
-              </p>
-            ))}
-            <div ref={chatEndRef} />
-          </section>
-
-          <span className="flex flex-wrap gap-1.5 border-t border-[#e7d5b8] px-4 pt-2.5">
-            {island.companion.prompts.map((p) => (
-              <button
-                key={p.label}
-                type="button"
-                onClick={() => askSpirit(p.label, p.answer)}
-                className="rounded-full border border-[#e7d5b8] bg-[#fef3c7]/60 px-2.5 py-1 text-[11px] font-semibold text-[#5c432d] transition hover:bg-[#fde68a]"
-              >
-                {p.label}
-              </button>
-            ))}
-          </span>
-
-          <form onSubmit={handleChatSubmit} className="flex items-center gap-2 p-3">
-            <input
-              type="text"
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              placeholder={`Ask ${island.companion.name} anything...`}
-              className="flex-1 rounded-xl border-2 border-[#e7d5b8] bg-white px-3 py-1.5 text-xs text-[#2b1e16] placeholder-[#9c8266] outline-none focus:border-[#f59e0b]"
-            />
-            <button
-              type="submit"
-              aria-label="Send message to Kori"
-              className="rounded-xl bg-[#f59e0b] p-2 text-white transition hover:bg-[#d97706]"
-            >
-              <Send className="h-3.5 w-3.5" />
-            </button>
-          </form>
+          <p className="mt-2.5 border-t border-[#e7d5b8] pt-2 text-[10px] font-medium text-[#7c5c3e]">
+            Tip: Drag {island.companion.name} in 3D, click them to celebrate, or press{" "}
+            <kbd className="rounded bg-[#fef3c7] px-1 font-mono font-bold">V</kbd> to talk by mic!
+          </p>
         </aside>
       )}
 
@@ -912,9 +807,8 @@ export function CosmodromeShell({
               Lost at Sunlit Harbor?
             </h2>
             <p className="mt-2.5 text-sm leading-relaxed text-[#5c432d]">
-              Meet <strong>Kori</strong>, your glowing spirit guide. Together you&apos;ll sail
-              across four warm 3D islands—exploring interactive art, boardwalk games, live Go
-              systems, and twilight radio tales.
+              Meet <strong>Kori</strong> &amp; the island pet companions! Pet or drag them in 3D,
+              talk to them by voice, and follow their story quests across five warm worlds.
             </p>
 
             <span className="mt-6 flex flex-col gap-2.5 sm:flex-row">
@@ -924,7 +818,7 @@ export function CosmodromeShell({
                 className="flex flex-1 items-center justify-center gap-2 rounded-full border-2 border-[#d97706] bg-[#fbbf24] px-5 py-3 text-sm font-bold text-[#2b1e16] shadow-[0_4px_0_#b45309] transition hover:bg-[#fcd34d] active:translate-y-0.5"
               >
                 <Volume2 className="h-4 w-4" />
-                Begin With Music
+                Begin With Voice &amp; Music
               </button>
               <button
                 type="button"
@@ -976,12 +870,12 @@ export function CosmodromeShell({
             <section className="mt-5 grid gap-3 sm:grid-cols-2">
               <article className="rounded-2xl border-2 border-[#e7d5b8] bg-white p-4">
                 <h3 className="font-display text-sm font-bold text-[#d97706]">
-                  Upstairs: 3D World &amp; Sound
+                  Upstairs: 3D World &amp; Pets
                 </h3>
                 <ul className="mt-2 space-y-1.5 text-xs text-[#4a3525]">
+                  <li>• 5 interactive draggable 3D pets with two-way Web Speech voice</li>
                   <li>• Vast golden-hour sea with animated shoreline surf foam</li>
                   <li>• Curated CC0 .glb models across 5 story chapters</li>
-                  <li>• Kori Spirit walkthrough + toggleable Free Roam open world</li>
                   <li>• Procedural Web Audio biomes with 650 Hz modal muffle</li>
                 </ul>
               </article>
