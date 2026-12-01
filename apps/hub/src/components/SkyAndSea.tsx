@@ -1,30 +1,42 @@
 "use client";
 
-import type { WorldMood } from "@cosmodrome/contracts";
+import { ISLANDS, type IslandId, type WorldMood } from "@cosmodrome/contracts";
 import {
-  getSkyPalette,
   OCEAN_FRAGMENT_SHADER,
   OCEAN_VERTEX_SHADER,
+  resolveAtmosphere,
   SKY_FRAGMENT_SHADER,
   SKY_VERTEX_SHADER,
 } from "@cosmodrome/three-kit";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 
 export interface SkyAndSeaProps {
+  readonly activeIsland: IslandId;
   readonly mood: WorldMood;
-  readonly accentHex: string;
   readonly audioEnergyRef: React.MutableRefObject<number>;
 }
 
-export function SkyAndSea({ mood, accentHex, audioEnergyRef }: SkyAndSeaProps) {
+export function SkyAndSea({ activeIsland, mood, audioEnergyRef }: SkyAndSeaProps) {
+  const { scene } = useThree();
+  const island = ISLANDS[activeIsland];
+
+  const resolved = useMemo(
+    () => resolveAtmosphere(mood, island.atmosphere),
+    [mood, island.atmosphere],
+  );
+
+  const targetAccent = useRef(new THREE.Color(island.accentHex));
+  targetAccent.current.set(island.accentHex);
+
   const skyUniforms = useMemo(
     () => ({
       uTime: { value: 0 },
-      uZenithColor: { value: new THREE.Color("#090d1f") },
-      uHorizonColor: { value: new THREE.Color("#1d4ed8") },
-      uAccentColor: { value: new THREE.Color(accentHex) },
+      uZenithColor: { value: new THREE.Color(island.atmosphere.skyZenith) },
+      uHorizonColor: { value: new THREE.Color(island.atmosphere.skyHorizon) },
+      uAccentColor: { value: new THREE.Color(island.accentHex) },
+      uSunDir: { value: new THREE.Vector3(...island.atmosphere.sunPosition).normalize() },
       uStarIntensity: { value: 0.72 },
       uBlueprintGrid: { value: 0.0 },
     }),
@@ -34,59 +46,67 @@ export function SkyAndSea({ mood, accentHex, audioEnergyRef }: SkyAndSeaProps) {
   const oceanUniforms = useMemo(
     () => ({
       uTime: { value: 0 },
-      uDeepColor: { value: new THREE.Color("#020817") },
-      uGlowColor: { value: new THREE.Color(accentHex) },
+      uDeepColor: { value: new THREE.Color(island.atmosphere.waterDeep) },
+      uGlowColor: { value: new THREE.Color(island.atmosphere.waterGlow) },
+      uFogColor: { value: new THREE.Color(island.atmosphere.fogColor) },
+      uSunDir: { value: new THREE.Vector3(...island.atmosphere.sunPosition).normalize() },
       uAudioEnergy: { value: 0 },
       uWireframeHint: { value: 0 },
     }),
     [],
   );
 
-  const targetAccent = useRef(new THREE.Color(accentHex));
-  targetAccent.current.set(accentHex);
-
-  const palette = useMemo(() => getSkyPalette(mood), [mood]);
-
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
-    const lerpRate = 1 - Math.exp(-3.0 * dt);
+    const lerpRate = 1 - Math.exp(-2.4 * dt);
     const t = state.clock.elapsedTime;
     const energy = audioEnergyRef.current;
 
     skyUniforms.uTime.value = t;
-    skyUniforms.uZenithColor.value.lerp(palette.zenith, lerpRate);
-    skyUniforms.uHorizonColor.value.lerp(palette.horizon, lerpRate);
+    skyUniforms.uZenithColor.value.lerp(resolved.zenith, lerpRate);
+    skyUniforms.uHorizonColor.value.lerp(resolved.horizon, lerpRate);
     skyUniforms.uAccentColor.value.lerp(targetAccent.current, lerpRate);
+    skyUniforms.uSunDir.value.lerp(resolved.sunDir, lerpRate).normalize();
     skyUniforms.uStarIntensity.value = THREE.MathUtils.lerp(
       skyUniforms.uStarIntensity.value,
-      palette.starIntensity,
+      resolved.starIntensity,
       lerpRate,
     );
     skyUniforms.uBlueprintGrid.value = THREE.MathUtils.lerp(
       skyUniforms.uBlueprintGrid.value,
-      palette.blueprintGrid,
+      resolved.blueprintGrid,
       lerpRate,
     );
 
     oceanUniforms.uTime.value = t;
-    oceanUniforms.uGlowColor.value.lerp(targetAccent.current, lerpRate);
+    oceanUniforms.uDeepColor.value.lerp(resolved.waterDeep, lerpRate);
+    oceanUniforms.uGlowColor.value.lerp(resolved.waterGlow, lerpRate);
+    oceanUniforms.uFogColor.value.lerp(resolved.fog, lerpRate);
+    oceanUniforms.uSunDir.value.copy(skyUniforms.uSunDir.value);
     oceanUniforms.uAudioEnergy.value = THREE.MathUtils.lerp(
       oceanUniforms.uAudioEnergy.value,
       energy,
-      0.2,
+      0.16,
     );
     oceanUniforms.uWireframeHint.value = THREE.MathUtils.lerp(
       oceanUniforms.uWireframeHint.value,
       mood === "blueprint" ? 1.0 : 0.0,
       lerpRate,
     );
+
+    if (scene.fog instanceof THREE.FogExp2) {
+      scene.fog.color.lerp(resolved.fog, lerpRate);
+      scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, resolved.fogDensity, lerpRate);
+    }
   });
 
   return (
     <group>
-      {/* Infinite Atmospheric Sky Sphere */}
+      <fogExp2 attach="fog" args={[island.atmosphere.fogColor, island.atmosphere.fogDensity]} />
+
+      {/* Atmospheric Sky Dome */}
       <mesh scale={[-1, 1, 1]}>
-        <sphereGeometry args={[95, 48, 32]} />
+        <sphereGeometry args={[110, 48, 32]} />
         <shaderMaterial
           vertexShader={SKY_VERTEX_SHADER}
           fragmentShader={SKY_FRAGMENT_SHADER}
@@ -96,9 +116,9 @@ export function SkyAndSea({ mood, accentHex, audioEnergyRef }: SkyAndSeaProps) {
         />
       </mesh>
 
-      {/* Iridescent Wave-Displaced Energy Sea */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -2.5, 0]}>
-        <planeGeometry args={[140, 140, 128, 128]} />
+      {/* Silky Reflective Energy Sea */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -2.9, 0]}>
+        <planeGeometry args={[200, 200, 128, 128]} />
         <shaderMaterial
           vertexShader={OCEAN_VERTEX_SHADER}
           fragmentShader={OCEAN_FRAGMENT_SHADER}

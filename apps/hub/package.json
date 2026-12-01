@@ -16,9 +16,11 @@
     "@cosmodrome/os-shell": "workspace:*",
     "@cosmodrome/three-kit": "workspace:*",
     "@react-three/drei": "^10.0.8",
-    "@react-three/fiber": "^9.1.2",
+    "@react-three/fiber": "^9.7.0",
+    "@react-three/postprocessing": "^3.2.2",
     "lucide-react": "^0.511.0",
     "next": "^15.3.3",
+    "postprocessing": "^6.36.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "three": "^0.175.0"

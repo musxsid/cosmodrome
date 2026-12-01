@@ -25,17 +25,16 @@ const CosmodromeCanvas = dynamic(
 
 export default function HubPage() {
   const [activeIsland, setActiveIsland] = useState<IslandId>("hub");
-  const [mood, setMood] = useState<WorldMood>("twilight");
+  const [mood, setMood] = useState<WorldMood>("auto");
   const [quality, setQuality] = useState<QualityTier>("ultra");
   const [fps, setFps] = useState(60);
+  const [companionOpen, setCompanionOpen] = useState(false);
   const [session, setSession] = useState<PassportSession | null>(null);
   const [telemetry, setTelemetry] = useState<EdgeTelemetrySnapshot | null>(null);
 
   const audioEngine = useMemo(() => new CosmodromeAudioEngine(), []);
   const audioEnergyRef = useRef(0);
 
-  // Sample Web Audio energy at display refresh rate into a ref so 3D shaders pulse at 60-120 FPS
-  // with zero React re-renders.
   useEffect(() => {
     const spectrum = new Uint8Array(16);
     let rafId = 0;
@@ -52,33 +51,31 @@ export default function HubPage() {
     };
   }, [audioEngine]);
 
-  // Bootstrap Zero-Trust Guest Passport + live Go gateway telemetry
   useEffect(() => {
     let active = true;
+    let interval: ReturnType<typeof setInterval> | undefined;
 
     const init = async () => {
       const passport = await bootstrapPassport();
       if (!active) return;
       setSession(passport);
 
-      const snap = await fetchEdgeTelemetry();
-      if (active && snap) {
-        setTelemetry(snap);
+      if (passport.mode === "live-gateway") {
+        const snap = await fetchEdgeTelemetry();
+        if (active && snap) setTelemetry(snap);
+
+        interval = setInterval(() => {
+          void fetchEdgeTelemetry().then((nextSnap) => {
+            if (active && nextSnap) setTelemetry(nextSnap);
+          });
+        }, 10_000);
       }
     };
     void init();
 
-    const interval = setInterval(() => {
-      void fetchEdgeTelemetry().then((snap) => {
-        if (active && snap) {
-          setTelemetry(snap);
-        }
-      });
-    }, 10_000);
-
     return () => {
       active = false;
-      clearInterval(interval);
+      if (interval) clearInterval(interval);
     };
   }, []);
 
@@ -95,13 +92,19 @@ export default function HubPage() {
     audioEngine.playSfx("tick");
   }, [audioEngine]);
 
+  const handleToggleCompanion = useCallback(() => {
+    setCompanionOpen((prev) => !prev);
+  }, []);
+
+  const handleCloseCompanion = useCallback(() => {
+    setCompanionOpen(false);
+  }, []);
+
   const handleRotateSession = useCallback(async () => {
     const next = await rotatePassportSession();
     setSession(next);
     const snap = await fetchEdgeTelemetry();
-    if (snap) {
-      setTelemetry(snap);
-    }
+    if (snap) setTelemetry(snap);
   }, []);
 
   return (
@@ -116,12 +119,17 @@ export default function HubPage() {
       session={session}
       telemetry={telemetry}
       onRotateSession={handleRotateSession}
+      companionOpen={companionOpen}
+      onToggleCompanion={handleToggleCompanion}
+      onCloseCompanion={handleCloseCompanion}
       audioEngine={audioEngine}
     >
       <CosmodromeCanvas
         activeIsland={activeIsland}
         onSelectIsland={handleSelectIsland}
         onHoverIsland={handleHoverIsland}
+        companionOpen={companionOpen}
+        onToggleCompanion={handleToggleCompanion}
         mood={mood}
         quality={quality}
         onFpsSample={setFps}
