@@ -1,9 +1,9 @@
 {
-  "name": "Cosmodrome OS",
+  "name": "Cosmodrome — Living Open-World Portfolio",
   "short_name": "Cosmodrome",
-  "description": "Living 3D Spatial Operating System & Multi-Domain Portfolio",
+  "description": "Warm 3D open-world portfolio guided by Kori across five coastal realms",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#020617",
-  "theme_color": "#38bdf8"
+  "background_color": "#cbeafe",
+  "theme_color": "#f59e0b"
 }
