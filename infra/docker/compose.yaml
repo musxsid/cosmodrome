@@ -1,0 +1,99 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: archipelago-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-archipelago_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev_only_change_in_prod}
+      POSTGRES_DB: archipelago_meta
+      PASSPORT_DB_PASSWORD: ${PASSPORT_DB_PASSWORD:-dev_passport_pass}
+      FOUNDRY_DB_PASSWORD: ${FOUNDRY_DB_PASSWORD:-dev_foundry_pass}
+      STUDIO_DB_PASSWORD: ${STUDIO_DB_PASSWORD:-dev_studio_pass}
+      ARCADE_DB_PASSWORD: ${ARCADE_DB_PASSWORD:-dev_arcade_pass}
+      SIGNAL_DB_PASSWORD: ${SIGNAL_DB_PASSWORD:-dev_signal_pass}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - archipelago_net
+
+  redis:
+    image: redis:7-alpine
+    container_name: archipelago-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - archipelago_net
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    container_name: archipelago-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-archipelago}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-dev_rabbit_pass}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-archipelago}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MGMT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - archipelago_net
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    container_name: archipelago-jaeger
+    restart: unless-stopped
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "${JAEGER_UI_PORT:-16686}:16686"
+    networks:
+      - archipelago_net
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.114.0
+    container_name: archipelago-otel-collector
+    restart: unless-stopped
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ./otel/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    depends_on:
+      - jaeger
+    networks:
+      - archipelago_net
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:
+
+networks:
+  archipelago_net:
+    driver: bridge
