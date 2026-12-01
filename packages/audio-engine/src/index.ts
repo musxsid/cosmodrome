@@ -1,4 +1,5 @@
 import type { AudioBiomeId } from "@cosmodrome/contracts";
+export * from "./voice.js";
 
 export type SfxKind = "tick" | "click" | "warp" | "chime" | "scanner";
 
