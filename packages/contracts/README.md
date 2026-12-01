@@ -1,5 +1,5 @@
-# `@archipelago/contracts`
+# `@cosmodrome/contracts`
 
-Single source of truth for domain constants, island metadata, audio biome definitions, RabbitMQ event routing keys, and shared schemas.
+Single source of truth for Cosmodrome domain constants, island metadata, audio biome profiles, RabbitMQ event routing keys, session payloads, and edge telemetry snapshots.
 
-Every app (`apps/*`) and TypeScript microservice (`services/*`) imports these contracts rather than duplicating strings or magic constants.
+Every app (`apps/*`) and TypeScript package (`packages/*`) imports these contracts rather than duplicating strings or magic constants.

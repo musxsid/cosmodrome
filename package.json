@@ -1,8 +1,8 @@
 {
-  "name": "flagship-archipelago",
+  "name": "cosmodrome",
   "version": "0.1.0",
   "private": true,
-  "description": "Living 3D Spatial OS multi-domain flagship portfolio and microservices platform",
+  "description": "Cosmodrome — Living 3D Spatial OS multi-domain flagship portfolio and microservices platform",
   "packageManager": "pnpm@10.12.1",
   "engines": {
     "node": ">=22.0.0"
