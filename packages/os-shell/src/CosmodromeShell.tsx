@@ -6,6 +6,7 @@ import {
   ARTIFACT_IDS,
   ISLAND_IDS,
   ISLANDS,
+  type ArtifactId,
   type EdgeTelemetrySnapshot,
   type IslandId,
   type PassportSession,
@@ -14,30 +15,56 @@ import {
 } from "@cosmodrome/contracts";
 import {
   Activity,
+  Anchor,
   Backpack,
-  Bot,
-  Command,
+  BookOpen,
+  CheckCircle2,
+  Circle,
   Compass,
-  Cpu,
+  Flame,
   Gamepad2,
   Lock,
+  Map as MapIcon,
+  MessageCircleHeart,
   Palette,
   Radio,
   RefreshCw,
   ScanLine,
+  ScrollText,
   Send,
   ShieldCheck,
   Sparkles,
-  SunMoon,
+  Sun,
   Volume2,
   VolumeX,
+  Wind,
+  Wrench,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 
+export interface StoryPanelActions {
+  readonly harborLit: boolean;
+  readonly onLightHarbor: () => void;
+  readonly onOpenChest: () => void;
+  readonly peelPercent: number;
+  readonly onChangePeel: (val: number) => void;
+  readonly studioTint: string;
+  readonly onChangeStudioTint: (hex: string) => void;
+  readonly onSpinWheel: () => void;
+  readonly ringGameActive: boolean;
+  readonly ringsCaught: number;
+  readonly onStartRingGame: () => void;
+  readonly stormSurge: boolean;
+  readonly onToggleStorm: () => void;
+  readonly onLaunchLantern: (note: string) => void;
+}
+
 export interface CosmodromeShellProps {
   readonly activeIsland: IslandId;
-  readonly onSelectIsland: (id: IslandId) => void;
+  readonly isStoryMode: boolean;
+  readonly onSailToIsland: (id: IslandId) => void;
+  readonly onReturnToOverworld: () => void;
   readonly mood: WorldMood;
   readonly onChangeMood: (mood: WorldMood) => void;
   readonly quality: QualityTier;
@@ -46,59 +73,80 @@ export interface CosmodromeShellProps {
   readonly session: PassportSession | null;
   readonly telemetry: EdgeTelemetrySnapshot | null;
   readonly onRotateSession: () => Promise<void>;
-  readonly companionOpen: boolean;
-  readonly onToggleCompanion: () => void;
-  readonly onCloseCompanion: () => void;
+  readonly unlockedArtifacts: readonly ArtifactId[];
+  readonly completedTasks: readonly string[];
+  readonly onCompleteTask: (taskId: string, artifactReward?: ArtifactId) => void;
+  readonly guideEnabled: boolean;
+  readonly onToggleGuideEnabled: () => void;
+  readonly spiritDialogOpen: boolean;
+  readonly onToggleSpiritDialog: () => void;
+  readonly onCloseSpiritDialog: () => void;
+  readonly chapterBanner: string | null;
+  readonly storyActions: StoryPanelActions;
   readonly audioEngine: CosmodromeAudioEngine;
   readonly children: ReactNode;
 }
 
 interface ChatMessage {
   readonly id: string;
-  readonly role: "companion" | "visitor";
+  readonly role: "spirit" | "traveler";
   readonly text: string;
 }
 
 const ISLAND_ICONS: Record<IslandId, ReactNode> = {
-  hub: <Compass className="h-4 w-4" />,
-  foundry: <Cpu className="h-4 w-4" />,
+  hub: <Anchor className="h-4 w-4" />,
   studio: <Palette className="h-4 w-4" />,
   arcade: <Gamepad2 className="h-4 w-4" />,
+  foundry: <Wrench className="h-4 w-4" />,
   signal: <Radio className="h-4 w-4" />,
 };
 
-const MOOD_ORDER: readonly WorldMood[] = ["auto", "twilight", "dawn", "midnight", "blueprint"];
+const MOOD_ORDER: readonly WorldMood[] = ["auto", "morning", "golden", "twilight", "blueprint"];
 const QUALITY_ORDER: readonly QualityTier[] = ["ultra", "balanced", "lite"];
 
-function answerCompanionQuery(islandId: IslandId, query: string): string {
+const JOURNAL_PAGES = [
+  {
+    title: "Entry #1 — Why Islands Instead of Rectangles",
+    body: "Static portfolios talk about skills. Walking through a coastal cove, spinning a boardwalk prize wheel, or tripping a workshop breaker lets you feel them firsthand.",
+  },
+  {
+    title: "Entry #2 — Security Beneath the Sunlight",
+    body: "Under the warm sea run two Go microservices: an edge gateway with atomic Redis sliding-window rate limits and an Ed25519 Passport vault with refresh-reuse revocation.",
+  },
+  {
+    title: "Entry #3 — Keeping 3D Effortlessly Smooth",
+    body: "Curated CC0 low-poly kits share compact colormap textures, shaders handle ocean foam and clouds on the GPU, and audio is synthesized procedurally with zero MP3 lag.",
+  },
+] as const;
+
+function answerSpiritQuestion(islandId: IslandId, query: string): string {
   const q = query.toLowerCase();
   const island = ISLANDS[islandId];
 
   if (q.includes("go") || q.includes("backend") || q.includes("gateway") || q.includes("redis")) {
-    return "Downstairs runs two Go microservices: `gateway-edge` (atomic Redis sliding-window rate limits, strict CORS, W3C trace injection) and `passport-svc` (EdDSA Ed25519 JWTs + SHA-256 refresh rotation with family reuse detection).";
+    return "Beneath the sea run two Go microservices: `gateway-edge` (Redis Lua sliding-window rate limits, CORS, W3C traces) and `passport-svc` (EdDSA Ed25519 JWTs + refresh-reuse family revocation).";
   }
-  if (q.includes("security") || q.includes("auth") || q.includes("jwt") || q.includes("token")) {
-    return "Replaying a rotated refresh cookie triggers `token_reuse_detected`, revoking the entire token family atomically inside Postgres (`passport_db`). Toggle Backpack to test live token rotation.";
-  }
-  if (q.includes("3d") || q.includes("shader") || q.includes("fps") || q.includes("smooth")) {
-    return "Every floating island uses procedural terrain displacement, physical refractive glass, custom GLSL sky/water shaders, Gaussian bokeh fireflies, and selective HDR bloom without calling React setState inside `useFrame`.";
+  if (q.includes("security") || q.includes("auth") || q.includes("jwt") || q.includes("chest")) {
+    return "Your Traveler's Satchel holds an HttpOnly Ed25519 Passport! Replaying an old refresh cookie revokes the whole token family automatically inside Postgres.";
   }
   if (q.includes("sound") || q.includes("audio") || q.includes("music")) {
-    return "The Web Audio engine generates each zone's ambient pad and filtered noise procedurally at 0 KB download, crossfades across zones, and sweeps down to a 650 Hz low-pass filter behind full overlays.";
+    return "All ambient island soundscapes and chimes are generated live via Web Audio synthesis (0 KB MP3s) and glide behind a cozy 650 Hz low-pass filter when you read your Brief.";
   }
-  if (q.includes("sid") || q.includes("author") || q.includes("who") || q.includes("portfolio")) {
-    return "Cosmodrome is designed and engineered by Siddharth Shakya (`@musxsid`) as a multi-domain flagship bridging 3D creative tech, playable games, sound design, and zero-trust backend systems.";
+  if (q.includes("sid") || q.includes("who") || q.includes("author")) {
+    return "Cosmodrome was built by Siddharth Shakya (`@musxsid`)—fusing 3D art, playful game feel, procedural audio, and distributed Go engineering.";
   }
-  if (q.includes("shortcut") || q.includes("key") || q.includes("control")) {
-    return "Drag to orbit 360°, scroll to zoom, press `1–5` to fly between worlds, `C` for Nova, `X` for X-Ray system telemetry, `M` to mute audio, and `Cmd/Ctrl+K` for Recruiter Brief.";
+  if (q.includes("free") || q.includes("skip") || q.includes("walkthrough") || q.includes("control")) {
+    return "Click 'Free Roam' at the top right anytime to turn off my step-by-step walkthrough and explore freely. Use `1–5` to sail, `X` for X-Ray, `M` for Sound, and `Cmd+K` for Brief!";
   }
 
-  return `${island.companion.name} (${island.companion.vibeTag}): ${island.summary} Try pressing \`X\` for live backend telemetry or \`1–5\` to glide between atmospheres.`;
+  return `${island.companion.name}: ${island.summary} Try finishing the 3 chapter quests in your scroll, or switch islands from the compass dock below!`;
 }
 
 export function CosmodromeShell({
   activeIsland,
-  onSelectIsland,
+  isStoryMode,
+  onSailToIsland,
+  onReturnToOverworld,
   mood,
   onChangeMood,
   quality,
@@ -107,64 +155,70 @@ export function CosmodromeShell({
   session,
   telemetry,
   onRotateSession,
-  companionOpen,
-  onToggleCompanion,
-  onCloseCompanion,
+  unlockedArtifacts,
+  completedTasks,
+  onCompleteTask,
+  guideEnabled,
+  onToggleGuideEnabled,
+  spiritDialogOpen,
+  onToggleSpiritDialog,
+  onCloseSpiritDialog,
+  chapterBanner,
+  storyActions,
   audioEngine,
   children,
 }: CosmodromeShellProps) {
   const [airlockOpen, setAirlockOpen] = useState(true);
-  const [recruiterOpen, setRecruiterOpen] = useState(false);
-  const [backpackOpen, setBackpackOpen] = useState(false);
+  const [briefOpen, setBriefOpen] = useState(false);
+  const [satchelOpen, setSatchelOpen] = useState(false);
+  const [journalOpen, setJournalOpen] = useState(false);
+  const [journalPage, setJournalPage] = useState(0);
   const [xrayOpen, setXrayOpen] = useState(false);
   const [muted, setMuted] = useState(true);
+  const [volume, setVolume] = useState(0.55);
   const [rotating, setRotating] = useState(false);
   const [chatInput, setChatInput] = useState("");
+  const [lanternInput, setLanternInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: "greet-hub",
-      role: "companion",
-      text: ISLANDS.hub.companion.greeting,
-    },
+    { id: "init-hub", role: "spirit", text: ISLANDS.hub.companion.greeting },
   ]);
 
   const eqRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const island = ISLANDS[activeIsland];
 
-  // Auto-scroll Nova's chat log cleanly to the newest message
-  useEffect(() => {
-    if (companionOpen) {
-      chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-    }
-  }, [messages, companionOpen]);
+  // Current active guided task inside the active island
+  const nextTaskIndex = island.tasks.findIndex((t) => !completedTasks.includes(t.id));
+  const currentTask = nextTaskIndex >= 0 ? island.tasks[nextTaskIndex]! : null;
+  const chapterComplete = nextTaskIndex === -1;
 
-  // Refresh Nova's zone greeting smoothly whenever the visitor travels to a new island
   useEffect(() => {
-    const nextGreeting = ISLANDS[activeIsland].companion.greeting;
+    const greeting = ISLANDS[activeIsland].companion.greeting;
     setMessages((prev) => {
       const last = prev[prev.length - 1];
-      if (last?.role === "companion" && last.text === nextGreeting) return prev;
-      return [
-        ...prev.slice(-4),
-        { id: `greet-${activeIsland}-${Date.now()}`, role: "companion", text: nextGreeting },
-      ];
+      if (last?.role === "spirit" && last.text === greeting) return prev;
+      return [...prev.slice(-4), { id: `g-${activeIsland}-${Date.now()}`, role: "spirit", text: greeting }];
     });
   }, [activeIsland]);
 
-  // Muffle biome music only behind full-focus overlays so Companion chat stays crisp and chill
   useEffect(() => {
-    audioEngine.setMuffled(recruiterOpen || backpackOpen || airlockOpen);
-  }, [recruiterOpen, backpackOpen, airlockOpen, audioEngine]);
+    if (spiritDialogOpen) {
+      chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    }
+  }, [messages, spiritDialogOpen]);
 
-  // Global OS keyboard shortcuts
+  useEffect(() => {
+    audioEngine.setMuffled(briefOpen || satchelOpen || journalOpen || airlockOpen);
+  }, [briefOpen, satchelOpen, journalOpen, airlockOpen, audioEngine]);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setAirlockOpen(false);
-        setBackpackOpen(false);
-        setRecruiterOpen((prev) => {
+        setSatchelOpen(false);
+        setJournalOpen(false);
+        setBriefOpen((prev) => {
           audioEngine.playSfx("scanner");
           return !prev;
         });
@@ -172,9 +226,10 @@ export function CosmodromeShell({
       }
 
       if (e.key === "Escape") {
-        setRecruiterOpen(false);
-        setBackpackOpen(false);
-        onCloseCompanion();
+        setBriefOpen(false);
+        setSatchelOpen(false);
+        setJournalOpen(false);
+        onCloseSpiritDialog();
         return;
       }
 
@@ -190,34 +245,25 @@ export function CosmodromeShell({
           audioEngine.setMuted(next);
           return next;
         });
-        return;
-      }
-
-      if (lower === "x") {
+      } else if (lower === "x") {
         audioEngine.playSfx("scanner");
-        setXrayOpen((prev) => !prev);
-        return;
-      }
-
-      if (lower === "c") {
+        setXrayOpen((p) => !p);
+      } else if (lower === "c") {
         audioEngine.playSfx("click");
-        onToggleCompanion();
-        return;
-      }
-
-      const num = Number(e.key);
-      if (num >= 1 && num <= ISLAND_IDS.length) {
-        const targetId = ISLAND_IDS[num - 1]!;
-        audioEngine.playSfx("warp");
-        onSelectIsland(targetId);
+        onToggleSpiritDialog();
+      } else {
+        const num = Number(e.key);
+        if (num >= 1 && num <= ISLAND_IDS.length) {
+          audioEngine.playSfx("warp");
+          onSailToIsland(ISLAND_IDS[num - 1]!);
+        }
       }
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [audioEngine, onCloseCompanion, onSelectIsland, onToggleCompanion]);
+  }, [audioEngine, onCloseSpiritDialog, onSailToIsland, onToggleSpiritDialog]);
 
-  // Drive OS equalizer bars smoothly without React re-renders
   useEffect(() => {
     const spectrum = new Uint8Array(16);
     let rafId = 0;
@@ -227,7 +273,7 @@ export function CosmodromeShell({
       for (let i = 0; i < 6; i++) {
         const el = eqRefs.current[i];
         if (!el) continue;
-        const energy = muted ? 0.14 : Math.max(0.2, (spectrum[i + 1] ?? 22) / 255);
+        const energy = muted ? 0.14 : Math.max(0.22, (spectrum[i + 1] ?? 24) / 255);
         el.style.transform = `scaleY(${energy.toFixed(2)})`;
       }
       rafId = requestAnimationFrame(tick);
@@ -237,13 +283,13 @@ export function CosmodromeShell({
     return () => cancelAnimationFrame(rafId);
   }, [audioEngine, muted]);
 
-  const enterAirlock = async (withSound: boolean, openBrief = false) => {
+  const enterWorld = async (withSound: boolean, openBrief = false) => {
     setAirlockOpen(false);
     await audioEngine.unlock(withSound);
     setMuted(!withSound);
     audioEngine.setBiome(ISLANDS[activeIsland].audioBiome);
     if (withSound) audioEngine.playSfx("chime");
-    if (openBrief) setRecruiterOpen(true);
+    if (openBrief) setBriefOpen(true);
   };
 
   const toggleSound = async () => {
@@ -254,43 +300,76 @@ export function CosmodromeShell({
     if (!nextMuted) audioEngine.playSfx("click");
   };
 
-  const handleIslandClick = (id: IslandId) => {
-    audioEngine.playSfx("warp");
-    audioEngine.setBiome(ISLANDS[id].audioBiome);
-    onSelectIsland(id);
-  };
-
-  const cycleMood = () => {
-    audioEngine.playSfx("click");
-    const idx = MOOD_ORDER.indexOf(mood);
-    onChangeMood(MOOD_ORDER[(idx + 1) % MOOD_ORDER.length]!);
-  };
-
-  const cycleQuality = () => {
-    audioEngine.playSfx("tick");
-    const idx = QUALITY_ORDER.indexOf(quality);
-    onChangeQuality(QUALITY_ORDER[(idx + 1) % QUALITY_ORDER.length]!);
-  };
-
-  const handleRotate = async () => {
-    audioEngine.playSfx("scanner");
-    setRotating(true);
-    try {
-      await onRotateSession();
-    } finally {
-      setRotating(false);
+  const runGuidedAction = (taskId: string) => {
+    audioEngine.playSfx("chime");
+    switch (taskId) {
+      case "hub-beacon":
+        storyActions.onLightHarbor();
+        break;
+      case "hub-compass":
+        storyActions.onOpenChest();
+        break;
+      case "hub-sail":
+        onCompleteTask("hub-sail");
+        onSailToIsland("studio");
+        break;
+      case "studio-peel":
+        storyActions.onChangePeel(20);
+        onCompleteTask("studio-peel");
+        break;
+      case "studio-palette":
+        storyActions.onChangeStudioTint("#f59e0b");
+        onCompleteTask("studio-palette");
+        break;
+      case "studio-prism":
+        onCompleteTask("studio-prism", "prism-shader-core");
+        break;
+      case "arcade-wheel":
+        storyActions.onSpinWheel();
+        break;
+      case "arcade-rings":
+        storyActions.onStartRingGame();
+        break;
+      case "arcade-trophy":
+        onCompleteTask("arcade-trophy", "ghost-lap-trophy");
+        break;
+      case "foundry-blueprint":
+        setXrayOpen(true);
+        onCompleteTask("foundry-blueprint");
+        break;
+      case "foundry-storm":
+        storyActions.onToggleStorm();
+        break;
+      case "foundry-key":
+        onCompleteTask("foundry-key", "chaos-breaker-key");
+        break;
+      case "signal-tune":
+        void audioEngine.unlock(true);
+        audioEngine.setMuted(false);
+        setMuted(false);
+        onCompleteTask("signal-tune");
+        break;
+      case "signal-journal":
+        setJournalOpen(true);
+        onCompleteTask("signal-journal");
+        break;
+      case "signal-lantern":
+        storyActions.onLaunchLantern("Hello Cosmodrome!");
+        break;
+      default:
+        onCompleteTask(taskId);
     }
   };
 
-  const askNova = (promptText: string, presetAnswer?: string) => {
+  const askSpirit = (promptText: string, preset?: string) => {
     const trimmed = promptText.trim();
     if (!trimmed) return;
     audioEngine.playSfx("tick");
-    const reply = presetAnswer ?? answerCompanionQuery(activeIsland, trimmed);
+    const reply = preset ?? answerSpiritQuestion(activeIsland, trimmed);
     setMessages((prev) => [
       ...prev.slice(-6),
-      { id: `u-${Date.now()}`, role: "visitor", text: trimmed },
-      { id: `n-${Date.now() + 1}`, role: "companion", text: reply },
+      { id: `t-${Date.now()}`, role: "traveler", text: trimmed },
+      { id: `s-${Date.now() + 1}`, role: "spirit", text: reply },
     ]);
   };
 
@@ -299,42 +378,84 @@ export function CosmodromeShell({
     if (!chatInput.trim()) return;
     const text = chatInput;
     setChatInput("");
-    askNova(text);
+    askSpirit(text);
+  };
+
+  const handleLanternSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const note = lanternInput.trim() || "Safe travels!";
+    setLanternInput("");
+    audioEngine.playSfx("chime");
+    storyActions.onLaunchLantern(note);
   };
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-slate-950 text-slate-100 select-none">
-      {/* 3D WebGL Sanctuary Layer */}
-      <div className="absolute inset-0 z-0">{children}</div>
+    <main className="relative h-screen w-screen overflow-hidden bg-[#cbeafe] text-[#2b1e16] select-none">
+      {/* Vast Open-World 3D Viewport */}
+      <section aria-label="Cosmodrome Interactive 3D World" className="absolute inset-0 z-0">
+        {children}
+      </section>
 
-      {/* Minimal Chill Top Bar */}
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-between gap-3 p-4 md:px-6">
-        <div className="pointer-events-auto flex items-center gap-3 rounded-full border border-white/15 bg-slate-950/45 px-4 py-2 backdrop-blur-xl shadow-lg">
+      {/* Top Storybook Header Bar */}
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex flex-wrap items-center justify-between gap-2 p-3.5 md:px-6">
+        <section
+          aria-label="Current Location"
+          className="pointer-events-auto flex items-center gap-3 rounded-full border-2 border-[#e7d5b8] bg-[#fffaf0]/90 px-4 py-2 shadow-[0_4px_0_rgba(120,82,42,0.16)] backdrop-blur-md"
+        >
           <span
-            className="h-2 w-2 rounded-full"
-            style={{
-              backgroundColor: island.accentHex,
-              boxShadow: `0 0 10px ${island.accentHex}`,
-            }}
+            className="h-3 w-3 rounded-full border border-white/70 shadow-sm"
+            style={{ backgroundColor: island.accentHex }}
           />
-          <span className="text-xs font-semibold tracking-widest uppercase text-slate-200">
-            Cosmodrome
-          </span>
-          <span className="text-slate-600">/</span>
-          <span className="text-xs font-medium" style={{ color: island.accentHex }}>
+          <h1 className="font-display text-sm font-bold tracking-wide text-[#2b1e16]">
             {island.name}
+          </h1>
+          <span className="hidden sm:inline text-xs font-medium text-[#7c5c3e]">
+            — {island.chapterTitle}
           </span>
-        </div>
+          {isStoryMode && (
+            <button
+              type="button"
+              onClick={() => {
+                audioEngine.playSfx("warp");
+                onReturnToOverworld();
+              }}
+              className="ml-1 inline-flex items-center gap-1 rounded-full bg-[#fef3c7] px-2.5 py-0.5 text-[11px] font-bold text-[#92400e] transition hover:bg-[#fde68a]"
+            >
+              <MapIcon className="h-3 w-3" />
+              Open Sea
+            </button>
+          )}
+        </section>
 
-        {/* Quiet Corner Controls */}
-        <div className="pointer-events-auto flex items-center gap-2">
+        {/* Top-Right Cozy Controls */}
+        <nav aria-label="World Controls" className="pointer-events-auto flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={cycleMood}
-            title="Cycle Sky Atmosphere"
-            className="flex items-center gap-1.5 rounded-full border border-white/15 bg-slate-950/45 px-3 py-1.5 text-xs text-slate-200 backdrop-blur-xl transition hover:border-white/30 hover:bg-slate-900/70"
+            onClick={() => {
+              audioEngine.playSfx("click");
+              onToggleGuideEnabled();
+            }}
+            title="Toggle Guided Story Mode vs Free Roam Open World"
+            className={`inline-flex items-center gap-1.5 rounded-full border-2 px-3.5 py-1.5 text-xs font-bold shadow-[0_3px_0_rgba(120,82,42,0.15)] transition active:translate-y-0.5 ${
+              guideEnabled
+                ? "border-[#f59e0b] bg-[#fef3c7] text-[#92400e]"
+                : "border-[#cbd5e1] bg-[#fffaf0]/90 text-[#475569]"
+            }`}
           >
-            <SunMoon className="h-3.5 w-3.5 text-amber-300" />
+            {guideEnabled ? <ScrollText className="h-3.5 w-3.5" /> : <Wind className="h-3.5 w-3.5" />}
+            <span>{guideEnabled ? "Story Guide: ON" : "Free Roam"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              audioEngine.playSfx("click");
+              const idx = MOOD_ORDER.indexOf(mood);
+              onChangeMood(MOOD_ORDER[(idx + 1) % MOOD_ORDER.length]!);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#e7d5b8] bg-[#fffaf0]/90 px-3 py-1.5 text-xs font-semibold text-[#5c432d] shadow-[0_3px_0_rgba(120,82,42,0.14)] transition hover:bg-[#fff5e0]"
+          >
+            <Sun className="h-3.5 w-3.5 text-[#f59e0b]" />
             <span className="hidden sm:inline capitalize">
               {mood === "auto" ? "Zone Sky" : mood}
             </span>
@@ -344,16 +465,15 @@ export function CosmodromeShell({
             type="button"
             onClick={() => {
               audioEngine.playSfx("click");
-              onToggleCompanion();
+              onToggleSpiritDialog();
             }}
-            title="Talk to Zone Companion (C)"
-            className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium backdrop-blur-xl transition ${
-              companionOpen
-                ? "border-white/35 bg-white/15 text-white"
-                : "border-white/15 bg-slate-950/45 text-slate-200 hover:border-white/30"
+            className={`inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-1.5 text-xs font-semibold shadow-[0_3px_0_rgba(120,82,42,0.14)] transition ${
+              spiritDialogOpen
+                ? "border-[#fbbf24] bg-[#fffbeb] text-[#2b1e16]"
+                : "border-[#e7d5b8] bg-[#fffaf0]/90 text-[#5c432d] hover:bg-[#fff5e0]"
             }`}
           >
-            <Bot className="h-3.5 w-3.5" style={{ color: island.accentHex }} />
+            <MessageCircleHeart className="h-3.5 w-3.5" style={{ color: island.accentHex }} />
             <span className="hidden sm:inline">{island.companion.name}</span>
           </button>
 
@@ -363,11 +483,11 @@ export function CosmodromeShell({
               audioEngine.playSfx("scanner");
               setXrayOpen((p) => !p);
             }}
-            title="Toggle Live Backend X-Ray (X)"
-            className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium backdrop-blur-xl transition ${
+            title="Inspect Backend Blueprint Telemetry (X)"
+            className={`inline-flex items-center gap-1.5 rounded-full border-2 px-3 py-1.5 text-xs font-semibold shadow-[0_3px_0_rgba(120,82,42,0.14)] transition ${
               xrayOpen
-                ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-200"
-                : "border-white/15 bg-slate-950/45 text-slate-300 hover:border-white/30"
+                ? "border-[#10b981] bg-[#d1fae5] text-[#065f46]"
+                : "border-[#e7d5b8] bg-[#fffaf0]/90 text-[#5c432d] hover:bg-[#fff5e0]"
             }`}
           >
             <ScanLine className="h-3.5 w-3.5" />
@@ -378,132 +498,320 @@ export function CosmodromeShell({
             type="button"
             onClick={() => {
               audioEngine.playSfx("scanner");
-              setBackpackOpen(false);
-              setRecruiterOpen(true);
+              setSatchelOpen(false);
+              setJournalOpen(false);
+              setBriefOpen(true);
             }}
-            className="flex items-center gap-1.5 rounded-full border border-sky-400/35 bg-sky-500/15 px-3.5 py-1.5 text-xs font-semibold text-sky-200 backdrop-blur-xl transition hover:bg-sky-500/25"
+            className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#d97706] bg-[#f59e0b] px-3.5 py-1.5 text-xs font-bold text-white shadow-[0_3px_0_#b45309] transition hover:bg-[#fbbf24] active:translate-y-0.5"
           >
-            <Command className="h-3.5 w-3.5" />
+            <BookOpen className="h-3.5 w-3.5" />
             <span>Brief</span>
           </button>
-        </div>
+        </nav>
       </header>
 
-      {/* Optional X-Ray Telemetry Pill (Hidden by default so the screen stays calm!) */}
+      {/* Animated Chapter Voyage Banner */}
+      {chapterBanner && (
+        <aside
+          aria-live="polite"
+          className="pointer-events-none fixed inset-x-0 top-28 z-30 flex justify-center px-4 lg:top-20"
+        >
+          <article className="rounded-3xl border-2 border-[#f59e0b] bg-[#fffaf0]/95 px-7 py-3 text-center shadow-2xl backdrop-blur-md">
+            <p className="text-[11px] font-bold uppercase tracking-widest text-[#b45309]">
+              Arriving at Realm
+            </p>
+            <h2 className="font-display text-xl font-bold text-[#2b1e16]">{chapterBanner}</h2>
+          </article>
+        </aside>
+      )}
+
+      {/* Optional X-Ray Backend Telemetry Ribbon */}
       {xrayOpen && (
-        <div className="pointer-events-auto fixed left-4 top-16 z-20 flex flex-wrap items-center gap-3 rounded-2xl border border-emerald-400/25 bg-slate-950/75 px-4 py-2 text-[11px] font-mono text-slate-300 backdrop-blur-xl shadow-xl md:left-6">
-          <span className="flex items-center gap-1.5 text-emerald-400">
+        <aside
+          aria-label="System X-Ray Telemetry"
+          className="pointer-events-auto fixed left-4 top-16 z-20 flex flex-wrap items-center gap-3 rounded-2xl border-2 border-[#34d399] bg-[#ecfdf5]/95 px-4 py-2 font-mono text-[11px] text-[#065f46] shadow-lg md:left-6"
+        >
+          <span className="inline-flex items-center gap-1.5 font-bold">
             <Activity className="h-3.5 w-3.5" />
             {fps || 60} FPS
           </span>
-          <span className="text-slate-700">|</span>
+          <span>•</span>
           <button
             type="button"
-            onClick={cycleQuality}
-            className="flex items-center gap-1 text-violet-300 hover:underline"
+            onClick={() => {
+              const idx = QUALITY_ORDER.indexOf(quality);
+              onChangeQuality(QUALITY_ORDER[(idx + 1) % QUALITY_ORDER.length]!);
+            }}
+            className="inline-flex items-center gap-1 font-semibold underline"
           >
             <Sparkles className="h-3 w-3" />
             {quality}
           </button>
-          <span className="text-slate-700">|</span>
-          <span className="flex items-center gap-1 text-sky-300">
+          <span>•</span>
+          <span className="inline-flex items-center gap-1 font-semibold">
             <ShieldCheck className="h-3.5 w-3.5" />
-            {session?.mode === "live-gateway" ? "EdDSA LIVE" : "OFFLINE PREVIEW"}
+            {session?.mode === "live-gateway" ? "EdDSA LIVE" : "OFFLINE DEMO"}
           </span>
           {telemetry && (
             <>
-              <span className="text-slate-700">|</span>
+              <span>•</span>
               <span>
                 RL {telemetry.rateLimitRemaining}/{telemetry.rateLimitLimit}
               </span>
-              <span className="text-slate-700">|</span>
-              <span className="text-slate-400">trace:{telemetry.traceId.slice(0, 10)}</span>
+              <span>•</span>
+              <span>trace:{telemetry.traceId.slice(0, 8)}</span>
             </>
           )}
-        </div>
+        </aside>
       )}
 
-      {/* Subtle Whisper Zone Pill (Bottom Left) */}
-      <div className="pointer-events-none fixed bottom-24 left-4 z-10 hidden max-w-xs md:block md:left-6">
-        <div className="rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 backdrop-blur-xl">
-          <div className="flex items-center justify-between gap-3 text-[10px] font-mono uppercase tracking-wider text-slate-400">
-            <span>{island.companion.vibeTag}</span>
-            <span>Drag to orbit</span>
-          </div>
-          <p className="mt-1 text-xs leading-relaxed text-slate-300">{island.summary}</p>
-        </div>
-      </div>
-
-      {/* Animated 3D Companion Side Guide ("Nova") */}
-      {companionOpen && (
-        <aside className="fixed bottom-24 right-4 z-30 flex w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-3xl border border-white/20 bg-slate-950/75 shadow-2xl backdrop-blur-2xl md:right-6">
-          <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-            <div className="flex items-center gap-2.5">
+      {/* Default Guided Story Walkthrough & Per-Island Interactive Quest Scroll */}
+      {guideEnabled && (
+        <aside
+          aria-label="Kori Story Guide and Quests"
+          className="fixed bottom-24 left-4 z-20 w-[calc(100vw-2rem)] max-w-sm rounded-3xl border-2 border-[#e7d5b8] bg-[#fffaf0]/95 p-4 shadow-[0_8px_0_rgba(120,82,42,0.18)] backdrop-blur-xl md:left-6"
+        >
+          <header className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2">
               <span
-                className="h-2.5 w-2.5 rounded-full animate-pulse"
-                style={{
-                  backgroundColor: island.accentHex,
-                  boxShadow: `0 0 12px ${island.accentHex}`,
-                }}
+                className="h-2.5 w-2.5 rounded-full"
+                style={{ backgroundColor: island.companion.spiritColor }}
               />
-              <div>
-                <div className="text-xs font-semibold text-white">{island.companion.name}</div>
-                <div className="text-[10px] text-slate-400">
-                  {island.companion.personaTitle} • {island.companion.vibeTag}
-                </div>
-              </div>
-            </div>
+              <h2 className="font-display text-sm font-bold text-[#2b1e16]">
+                {island.companion.name} — {island.companion.title}
+              </h2>
+            </span>
+            <span className="rounded-full bg-[#fef3c7] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#92400e]">
+              {chapterComplete ? "Chapter Clear" : `Step ${nextTaskIndex + 1} / ${island.tasks.length}`}
+            </span>
+          </header>
+
+          <p className="mt-2 text-xs leading-relaxed text-[#4a3525]">
+            {currentTask
+              ? currentTask.spiritInstruction
+              : `Wonderful job, traveler! Every quest in ${island.name} is complete. Pick another island in the compass dock below—or toggle 'Free Roam' anytime!`}
+          </p>
+
+          {/* Primary Interactive Story Action Button */}
+          {currentTask && (
             <button
               type="button"
-              onClick={onCloseCompanion}
-              className="rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white"
+              onClick={() => runGuidedAction(currentTask.id)}
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-[#d97706] bg-[#fbbf24] px-4 py-2 text-xs font-bold text-[#2b1e16] shadow-[0_4px_0_#b45309] transition hover:bg-[#fcd34d] active:translate-y-0.5"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>{currentTask.actionLabel}</span>
+            </button>
+          )}
+
+          {/* Per-Island Live Interactive Controls When Zoomed Inside a Story World */}
+          {isStoryMode && activeIsland === "studio" && (
+            <section aria-label="Glass Atelier Controls" className="mt-3 rounded-2xl border border-[#e7d5b8] bg-[#fff3dc] p-3">
+              <label htmlFor="peel-slider" className="flex justify-between text-[11px] font-bold text-[#5c432d]">
+                <span>Layer Peel Slider</span>
+                <span>{storyActions.peelPercent}%</span>
+              </label>
+              <input
+                id="peel-slider"
+                type="range"
+                min={0}
+                max={100}
+                value={storyActions.peelPercent}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  storyActions.onChangePeel(val);
+                  if (val < 40) onCompleteTask("studio-peel");
+                }}
+                className="mt-1.5 w-full accent-[#ec4899]"
+              />
+              <span className="mt-2 block text-[11px] font-bold text-[#5c432d]">
+                Sunlight Palette
+              </span>
+              <span className="mt-1.5 flex gap-2">
+                {["#ec4899", "#f59e0b", "#10b981", "#6366f1"].map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    aria-label={`Select tint ${hex}`}
+                    onClick={() => {
+                      storyActions.onChangeStudioTint(hex);
+                      onCompleteTask("studio-palette");
+                    }}
+                    className={`h-6 w-6 rounded-full border-2 transition ${
+                      storyActions.studioTint === hex ? "scale-110 border-[#2b1e16]" : "border-white"
+                    }`}
+                    style={{ backgroundColor: hex }}
+                  />
+                ))}
+              </span>
+            </section>
+          )}
+
+          {isStoryMode && activeIsland === "arcade" && (
+            <section aria-label="Sunset Pier Festival Controls" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e7d5b8] bg-[#fff3dc] p-3 text-xs">
+              <span className="font-bold text-[#9a3412]">
+                Rings Caught: {storyActions.ringsCaught} / 3
+              </span>
+              <span className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={storyActions.onSpinWheel}
+                  className="rounded-xl bg-[#fed7aa] px-2.5 py-1 text-[11px] font-bold text-[#7c2d12] hover:bg-[#fdba74]"
+                >
+                  Spin Wheel
+                </button>
+                <button
+                  type="button"
+                  onClick={storyActions.onStartRingGame}
+                  className="rounded-xl bg-[#f97316] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#ea580c]"
+                >
+                  {storyActions.ringGameActive ? "Click Rings in 3D!" : "Play Rings"}
+                </button>
+              </span>
+            </section>
+          )}
+
+          {isStoryMode && activeIsland === "foundry" && (
+            <section aria-label="Clockwork Cove Storm Controls" className="mt-3 flex items-center justify-between gap-2 rounded-2xl border border-[#e7d5b8] bg-[#eff6ff] p-3 text-xs">
+              <span className="font-bold text-[#075985]">
+                {storyActions.stormSurge ? "Surge Active! Trip Breaker!" : "Windmill Steady"}
+              </span>
+              <button
+                type="button"
+                onClick={storyActions.onToggleStorm}
+                className={`rounded-xl px-3 py-1 text-[11px] font-bold text-white transition ${
+                  storyActions.stormSurge
+                    ? "bg-[#ef4444] hover:bg-[#dc2626]"
+                    : "bg-[#0ea5e9] hover:bg-[#0284c7]"
+                }`}
+              >
+                {storyActions.stormSurge ? "Engage Breaker" : "Trigger Surge"}
+              </button>
+            </section>
+          )}
+
+          {isStoryMode && activeIsland === "signal" && (
+            <section aria-label="Lighthouse Lantern Launcher" className="mt-3 space-y-2 rounded-2xl border border-[#e7d5b8] bg-[#ecfdf5] p-3">
+              <form onSubmit={handleLanternSubmit} className="flex gap-1.5">
+                <input
+                  type="text"
+                  maxLength={32}
+                  value={lanternInput}
+                  onChange={(e) => setLanternInput(e.target.value)}
+                  placeholder="Write a sky lantern note..."
+                  className="flex-1 rounded-xl border border-[#a7f3d0] bg-white px-2.5 py-1.5 text-xs text-[#2b1e16] placeholder-[#6b7280] outline-none focus:border-[#10b981]"
+                />
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#10b981] px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#059669]"
+                >
+                  <Flame className="h-3.5 w-3.5" />
+                  Fly
+                </button>
+              </form>
+              <button
+                type="button"
+                onClick={() => {
+                  setJournalOpen(true);
+                  onCompleteTask("signal-journal");
+                }}
+                className="w-full rounded-xl border border-[#a7f3d0] bg-white py-1 text-[11px] font-bold text-[#065f46] hover:bg-[#d1fae5]"
+              >
+                Open Creator&apos;s Journal
+              </button>
+            </section>
+          )}
+
+          {/* Ordered 3-Step Chapter Quest Checklist */}
+          <ol className="mt-3 space-y-1.5 border-t border-[#e7d5b8] pt-2.5">
+            {island.tasks.map((task) => {
+              const done = completedTasks.includes(task.id);
+              return (
+                <li key={task.id} className="flex items-center gap-2 text-[11px]">
+                  {done ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#10b981]" />
+                  ) : (
+                    <Circle className="h-3.5 w-3.5 shrink-0 text-[#b48a5a]" />
+                  )}
+                  <span className={done ? "line-through text-[#8c7156]" : "font-semibold text-[#3b291c]"}>
+                    {task.title}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </aside>
+      )}
+
+      {/* Interactive Kori Spirit Chat Drawer */}
+      {spiritDialogOpen && (
+        <aside
+          aria-label="Kori Spirit Dialogue"
+          className="fixed bottom-24 right-4 z-30 flex w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-3xl border-2 border-[#e7d5b8] bg-[#fffaf0]/95 shadow-2xl backdrop-blur-xl md:right-6"
+        >
+          <header className="flex items-center justify-between border-b border-[#e7d5b8] bg-[#fef3c7]/70 px-4 py-3">
+            <span className="flex items-center gap-2">
+              <span
+                className="h-3 w-3 rounded-full"
+                style={{ backgroundColor: island.companion.spiritColor }}
+              />
+              <h3 className="font-display text-sm font-bold text-[#2b1e16]">
+                {island.companion.name}
+              </h3>
+              <span className="text-[11px] font-medium text-[#7c5c3e]">
+                • {island.companion.vibeTag}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={onCloseSpiritDialog}
+              className="rounded-lg p-1 text-[#7c5c3e] hover:bg-[#fde68a]"
             >
               <X className="h-4 w-4" />
             </button>
-          </div>
+          </header>
 
-          <div className="max-h-56 space-y-2.5 overflow-y-auto p-4 text-xs [color-scheme:dark]">
+          <section className="max-h-52 space-y-2 overflow-y-auto p-4 text-xs">
             {messages.map((msg) => (
-              <div
+              <p
                 key={msg.id}
-                className={`rounded-2xl px-3.5 py-2.5 leading-relaxed ${
-                  msg.role === "companion"
-                    ? "bg-white/10 text-slate-100"
-                    : "ml-6 bg-sky-500/20 text-sky-100"
+                className={`rounded-2xl px-3.5 py-2 leading-relaxed ${
+                  msg.role === "spirit"
+                    ? "border border-[#e7d5b8] bg-white text-[#2b1e16]"
+                    : "ml-6 bg-[#fde68a] font-medium text-[#2b1e16]"
                 }`}
               >
                 {msg.text}
-              </div>
+              </p>
             ))}
             <div ref={chatEndRef} />
-          </div>
+          </section>
 
-          {/* Contextual Zone Prompt Chips */}
-          <div className="flex flex-wrap gap-1.5 border-t border-white/10 px-4 pt-3">
+          <span className="flex flex-wrap gap-1.5 border-t border-[#e7d5b8] px-4 pt-2.5">
             {island.companion.prompts.map((p) => (
               <button
                 key={p.label}
                 type="button"
-                onClick={() => askNova(p.label, p.answer)}
-                className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] text-slate-200 transition hover:border-white/30 hover:bg-white/10"
+                onClick={() => askSpirit(p.label, p.answer)}
+                className="rounded-full border border-[#e7d5b8] bg-[#fef3c7]/60 px-2.5 py-1 text-[11px] font-semibold text-[#5c432d] transition hover:bg-[#fde68a]"
               >
                 {p.label}
               </button>
             ))}
-          </div>
+          </span>
 
           <form onSubmit={handleChatSubmit} className="flex items-center gap-2 p-3">
             <input
               type="text"
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
-              placeholder={`Ask ${island.companion.name}...`}
-              className="flex-1 rounded-xl border border-white/15 bg-slate-900/80 px-3 py-2 text-xs text-white placeholder-slate-500 outline-none focus:border-white/35"
+              placeholder={`Ask ${island.companion.name} anything...`}
+              className="flex-1 rounded-xl border-2 border-[#e7d5b8] bg-white px-3 py-1.5 text-xs text-[#2b1e16] placeholder-[#9c8266] outline-none focus:border-[#f59e0b]"
             />
             <button
               type="submit"
-              className="rounded-xl bg-white/15 p-2 text-white transition hover:bg-white/25"
-              title="Send"
+              aria-label="Send message to Kori"
+              className="rounded-xl bg-[#f59e0b] p-2 text-white transition hover:bg-[#d97706]"
             >
               <Send className="h-3.5 w-3.5" />
             </button>
@@ -511,9 +819,12 @@ export function CosmodromeShell({
         </aside>
       )}
 
-      {/* Calm Floating Glass OS Dock */}
-      <nav className="pointer-events-none fixed inset-x-0 bottom-4 z-20 flex justify-center px-4">
-        <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-white/15 bg-slate-950/60 px-2.5 py-1.5 backdrop-blur-2xl shadow-2xl">
+      {/* Bottom Compass Dock */}
+      <nav
+        aria-label="Island Voyage Compass"
+        className="pointer-events-none fixed inset-x-0 bottom-4 z-20 flex justify-center px-3"
+      >
+        <section className="pointer-events-auto flex items-center gap-1 rounded-full border-2 border-[#e7d5b8] bg-[#fffaf0]/92 px-2.5 py-1.5 shadow-[0_6px_0_rgba(120,82,42,0.18)] backdrop-blur-xl">
           {ISLAND_IDS.map((id) => {
             const meta = ISLANDS[id];
             const isActive = activeIsland === id;
@@ -522,55 +833,51 @@ export function CosmodromeShell({
                 key={id}
                 type="button"
                 onMouseEnter={() => audioEngine.playSfx("tick")}
-                onClick={() => handleIslandClick(id)}
-                className={`relative flex items-center gap-2 rounded-full px-3.5 py-2 text-xs font-medium transition ${
+                onClick={() => {
+                  audioEngine.playSfx("warp");
+                  onSailToIsland(id);
+                }}
+                className={`relative flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold transition ${
                   isActive
-                    ? "bg-white/15 text-white shadow-inner"
-                    : "text-slate-400 hover:bg-white/10 hover:text-slate-100"
+                    ? "bg-[#fef3c7] text-[#2b1e16] shadow-inner"
+                    : "text-[#6d5239] hover:bg-[#fff3dc] hover:text-[#2b1e16]"
                 }`}
               >
-                <span style={{ color: isActive ? meta.accentHex : undefined }}>
-                  {ISLAND_ICONS[id]}
-                </span>
-                <span className="hidden sm:inline">{meta.name.replace("The ", "")}</span>
-                {isActive && (
-                  <span
-                    className="absolute bottom-0.5 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full"
-                    style={{ backgroundColor: meta.accentHex }}
-                  />
-                )}
+                <span style={{ color: meta.accentHex }}>{ISLAND_ICONS[id]}</span>
+                <span className="hidden sm:inline">{meta.name}</span>
               </button>
             );
           })}
 
-          <div className="mx-1 h-5 w-px bg-white/15" />
+          <span className="mx-1 h-5 w-px bg-[#e7d5b8]" />
 
           <button
             type="button"
             onClick={() => {
               audioEngine.playSfx("click");
-              setRecruiterOpen(false);
-              setBackpackOpen(true);
+              setBriefOpen(false);
+              setJournalOpen(false);
+              setSatchelOpen(true);
             }}
-            className="flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/10"
-            title="Zero-Trust Passport & Artifacts"
+            className="flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-bold text-[#5c432d] transition hover:bg-[#fff3dc]"
+            title="Traveler's Satchel & Passport"
           >
-            <Backpack className="h-4 w-4 text-amber-300" />
+            <Backpack className="h-4 w-4 text-[#d97706]" />
             <span className="font-mono text-[11px]">
-              {session?.artifacts.length ?? 1}/{ARTIFACT_IDS.length}
+              {unlockedArtifacts.length}/{ARTIFACT_IDS.length}
             </span>
           </button>
 
           <button
             type="button"
             onClick={() => void toggleSound()}
-            className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/15"
-            title="Toggle Ambient Biome Sound (M)"
+            className="flex items-center gap-2 rounded-full border border-[#e7d5b8] bg-[#fff3dc] px-3 py-2 text-xs font-bold text-[#5c432d] transition hover:bg-[#fde68a]"
+            title="Toggle Ambient Soundtrack (M)"
           >
             {muted ? (
-              <VolumeX className="h-4 w-4 text-slate-400" />
+              <VolumeX className="h-4 w-4 text-[#8c7156]" />
             ) : (
-              <Volume2 className="h-4 w-4 text-emerald-400" />
+              <Volume2 className="h-4 w-4 text-[#10b981]" />
             )}
             <span className="flex h-3 items-end gap-0.5">
               {[0, 1, 2, 3, 4, 5].map((bar) => (
@@ -579,227 +886,295 @@ export function CosmodromeShell({
                   ref={(el) => {
                     eqRefs.current[bar] = el;
                   }}
-                  className={`w-0.5 origin-bottom rounded-full transition-colors ${
-                    muted ? "bg-slate-600" : "bg-emerald-400"
+                  className={`w-0.5 origin-bottom rounded-full ${
+                    muted ? "bg-[#cbb89d]" : "bg-[#10b981]"
                   }`}
-                  style={{ height: "12px", transform: "scaleY(0.16)" }}
+                  style={{ height: "12px", transform: "scaleY(0.18)" }}
                 />
               ))}
             </span>
           </button>
-        </div>
+        </section>
       </nav>
 
-      {/* Atmospheric Frosted Opening Airlock */}
+      {/* Cozy Opening Arrival Modal */}
       {airlockOpen && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-md">
-          <div className="w-full max-w-md rounded-3xl border border-white/20 bg-slate-950/65 p-7 text-center shadow-2xl backdrop-blur-2xl">
-            <div className="mx-auto mb-4 inline-flex items-center gap-2 rounded-full border border-sky-400/30 bg-sky-500/10 px-3 py-1 font-mono text-[11px] text-sky-300">
-              <Sparkles className="h-3.5 w-3.5" />
-              COSMODROME // SIDDHARTH SHAKYA
-            </div>
-            <h1 className="text-2xl font-bold tracking-tight text-white md:text-3xl">
-              Step Inside the Sanctuary
-            </h1>
-            <p className="mt-2.5 text-sm leading-relaxed text-slate-300">
-              Explore five atmospheric 3D worlds with adaptive procedural audio, Nova your
-              zone companion, and a live Go Zero-Trust backend underneath.
+        <section
+          aria-label="Arrival Welcome"
+          className="fixed inset-0 z-40 flex items-center justify-center bg-[#0c4a6e]/30 p-4 backdrop-blur-sm"
+        >
+          <article className="w-full max-w-md rounded-3xl border-2 border-[#e7d5b8] bg-[#fffaf0]/95 p-7 text-center shadow-[0_12px_0_rgba(120,82,42,0.22)] backdrop-blur-xl">
+            <span className="mx-auto mb-3 inline-flex items-center gap-2 rounded-full border border-[#fcd34d] bg-[#fef3c7] px-3.5 py-1 text-xs font-bold text-[#92400e]">
+              <Compass className="h-3.5 w-3.5" />
+              COSMODROME BY SIDDHARTH SHAKYA
+            </span>
+            <h2 className="font-display text-3xl font-bold text-[#2b1e16]">
+              Lost at Sunlit Harbor?
+            </h2>
+            <p className="mt-2.5 text-sm leading-relaxed text-[#5c432d]">
+              Meet <strong>Kori</strong>, your glowing spirit guide. Together you&apos;ll sail
+              across four warm 3D islands—exploring interactive art, boardwalk games, live Go
+              systems, and twilight radio tales.
             </p>
 
-            <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
+            <span className="mt-6 flex flex-col gap-2.5 sm:flex-row">
               <button
                 type="button"
-                onClick={() => void enterAirlock(true, false)}
-                className="flex flex-1 items-center justify-center gap-2 rounded-full bg-sky-400 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-sky-300"
+                onClick={() => void enterWorld(true, false)}
+                className="flex flex-1 items-center justify-center gap-2 rounded-full border-2 border-[#d97706] bg-[#fbbf24] px-5 py-3 text-sm font-bold text-[#2b1e16] shadow-[0_4px_0_#b45309] transition hover:bg-[#fcd34d] active:translate-y-0.5"
               >
                 <Volume2 className="h-4 w-4" />
-                Enter With Sound
+                Begin With Music
               </button>
               <button
                 type="button"
-                onClick={() => void enterAirlock(false, false)}
-                className="flex flex-1 items-center justify-center gap-2 rounded-full border border-white/20 bg-white/5 px-5 py-3 text-sm font-medium text-slate-200 transition hover:bg-white/10"
+                onClick={() => void enterWorld(false, false)}
+                className="flex flex-1 items-center justify-center gap-2 rounded-full border-2 border-[#e7d5b8] bg-white px-5 py-3 text-sm font-bold text-[#5c432d] shadow-[0_4px_0_rgba(120,82,42,0.12)] transition hover:bg-[#fff3dc]"
               >
                 <VolumeX className="h-4 w-4" />
-                Silent Mode
+                Quiet Voyage
               </button>
-            </div>
+            </span>
 
             <button
               type="button"
-              onClick={() => void enterAirlock(false, true)}
-              className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 transition hover:text-sky-300"
+              onClick={() => void enterWorld(false, true)}
+              className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#92400e] hover:underline"
             >
-              <Command className="h-3.5 w-3.5" />
-              Jump straight to 60-Second Recruiter Brief
+              <BookOpen className="h-3.5 w-3.5" />
+              Recruiter in a hurry? Open 60-Second Portfolio Brief
             </button>
-          </div>
-        </div>
+          </article>
+        </section>
       )}
 
-      {/* Recruiter Express Modal (Cmd+K) */}
-      {recruiterOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-md">
-          <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-white/20 bg-slate-900/90 p-6 shadow-2xl">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="font-mono text-xs uppercase tracking-wider text-sky-400">
-                  Recruiter Express // Architecture Overview
+      {/* Traveler's Brief (Recruiter Express — Cmd+K) */}
+      {briefOpen && (
+        <section
+          aria-label="Traveler Portfolio Brief"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#1e293b]/45 p-4 backdrop-blur-sm"
+        >
+          <article className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-3xl border-2 border-[#e7d5b8] bg-[#fffaf0] p-6 shadow-2xl">
+            <header className="flex items-start justify-between gap-4">
+              <hgroup>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#d97706]">
+                  Traveler&apos;s Brief • 60-Second Architecture Tour
                 </p>
-                <h2 className="mt-1 text-xl font-bold text-white">
+                <h2 className="font-display mt-1 text-2xl font-bold text-[#2b1e16]">
                   Siddharth Shakya (@musxsid) — Cosmodrome
                 </h2>
-              </div>
+              </hgroup>
               <button
                 type="button"
-                onClick={() => setRecruiterOpen(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+                onClick={() => setBriefOpen(false)}
+                className="rounded-xl p-1.5 text-[#7c5c3e] hover:bg-[#fef3c7]"
               >
                 <X className="h-5 w-5" />
               </button>
-            </div>
+            </header>
 
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              <div className="rounded-2xl border border-white/10 bg-slate-950/70 p-4">
-                <h3 className="text-xs font-mono uppercase text-sky-300">Upstairs: 3D &amp; Audio</h3>
-                <ul className="mt-2 space-y-1.5 text-xs text-slate-300">
-                  <li>• Sculpted floating terrain, frosted glass &amp; bokeh fireflies</li>
-                  <li>• Per-zone sky, fog &amp; water shaders + HDR bloom</li>
-                  <li>• 3D Nova companion with per-zone flight &amp; chat guide</li>
-                  <li>• 0 KB Web Audio synth with 650 Hz pause-filter muffle</li>
-                </ul>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-slate-950/70 p-4">
-                <h3 className="text-xs font-mono uppercase text-emerald-300">
-                  Downstairs: Go &amp; Security
+            <section className="mt-5 grid gap-3 sm:grid-cols-2">
+              <article className="rounded-2xl border-2 border-[#e7d5b8] bg-white p-4">
+                <h3 className="font-display text-sm font-bold text-[#d97706]">
+                  Upstairs: 3D World &amp; Sound
                 </h3>
-                <ul className="mt-2 space-y-1.5 text-xs text-slate-300">
+                <ul className="mt-2 space-y-1.5 text-xs text-[#4a3525]">
+                  <li>• Vast golden-hour sea with animated shoreline surf foam</li>
+                  <li>• Curated CC0 .glb models across 5 story chapters</li>
+                  <li>• Kori Spirit walkthrough + toggleable Free Roam open world</li>
+                  <li>• Procedural Web Audio biomes with 650 Hz modal muffle</li>
+                </ul>
+              </article>
+              <article className="rounded-2xl border-2 border-[#e7d5b8] bg-white p-4">
+                <h3 className="font-display text-sm font-bold text-[#0284c7]">
+                  Downstairs: Go &amp; Zero-Trust
+                </h3>
+                <ul className="mt-2 space-y-1.5 text-xs text-[#4a3525]">
                   <li>• Go API Gateway with Redis Lua sliding-window rate limits</li>
-                  <li>• Offline EdDSA (Ed25519) JWT verification via JWKS</li>
-                  <li>• Refresh rotation with family reuse detection</li>
+                  <li>• Asymmetric EdDSA (Ed25519) JWT check via JWKS</li>
+                  <li>• Refresh rotation with family reuse attack revocation</li>
                   <li>• Isolated per-service Postgres DB roles + W3C traces</li>
                 </ul>
-              </div>
-            </div>
+              </article>
+            </section>
 
-            <div className="mt-5">
-              <h3 className="mb-2 text-xs font-mono uppercase text-slate-400">
-                Fly Directly to Any World
+            <section className="mt-5">
+              <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-[#7c5c3e]">
+                Sail Straight Into Any Chapter
               </h3>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+              <span className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                 {ISLAND_IDS.map((id) => (
                   <button
                     key={id}
                     type="button"
                     onClick={() => {
-                      handleIslandClick(id);
-                      setRecruiterOpen(false);
+                      onSailToIsland(id);
+                      setBriefOpen(false);
                     }}
-                    className="flex flex-col items-start rounded-xl border border-white/10 bg-white/5 p-2.5 text-left transition hover:border-white/30 hover:bg-white/10"
+                    className="flex flex-col items-start rounded-2xl border-2 border-[#e7d5b8] bg-white p-2.5 text-left transition hover:border-[#f59e0b] hover:bg-[#fffbeb]"
                   >
                     <span style={{ color: ISLANDS[id].accentHex }}>{ISLAND_ICONS[id]}</span>
-                    <span className="mt-1.5 text-xs font-semibold text-white">
-                      {ISLANDS[id].name.replace("The ", "")}
+                    <span className="mt-1.5 text-xs font-bold text-[#2b1e16]">
+                      {ISLANDS[id].name}
                     </span>
-                    <span className="text-[10px] text-slate-400">Phase {ISLANDS[id].phase}</span>
+                    <span className="text-[10px] text-[#7c5c3e]">Ch. {ISLANDS[id].chapterNumber}</span>
                   </button>
                 ))}
-              </div>
-            </div>
-          </div>
-        </div>
+              </span>
+            </section>
+          </article>
+        </section>
       )}
 
-      {/* Zero-Trust Passport & Artifact Backpack Modal */}
-      {backpackOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-md">
-          <div className="w-full max-w-xl rounded-3xl border border-white/20 bg-slate-900/90 p-6 shadow-2xl">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="font-mono text-xs uppercase tracking-wider text-amber-300">
-                  Cross-Domain Zero-Trust Passport
+      {/* Traveler's Satchel (Passport + Artifacts) */}
+      {satchelOpen && (
+        <section
+          aria-label="Traveler Satchel and Passport"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#1e293b]/45 p-4 backdrop-blur-sm"
+        >
+          <article className="w-full max-w-xl rounded-3xl border-2 border-[#e7d5b8] bg-[#fffaf0] p-6 shadow-2xl">
+            <header className="flex items-start justify-between">
+              <hgroup>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#d97706]">
+                  Zero-Trust Traveler&apos;s Satchel
                 </p>
-                <h2 className="mt-1 text-xl font-bold text-white">
+                <h2 className="font-display mt-1 text-2xl font-bold text-[#2b1e16]">
                   {session?.visitorHandle ?? "Voyager-Local"}
                 </h2>
-              </div>
+              </hgroup>
               <button
                 type="button"
-                onClick={() => setBackpackOpen(false)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white"
+                onClick={() => setSatchelOpen(false)}
+                className="rounded-xl p-1.5 text-[#7c5c3e] hover:bg-[#fef3c7]"
               >
                 <X className="h-5 w-5" />
               </button>
-            </div>
+            </header>
 
-            <div className="mt-4 rounded-2xl border border-white/10 bg-slate-950/75 p-4 font-mono text-xs text-slate-300">
-              <div className="flex justify-between py-1">
-                <span className="text-slate-500">Algorithm</span>
-                <span className="text-emerald-400">{session?.algorithm ?? "LOCAL-FALLBACK"}</span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span className="text-slate-500">Session ID</span>
-                <span>{session?.sessionId ?? "offline-preview"}</span>
-              </div>
-              <div className="flex justify-between py-1">
-                <span className="text-slate-500">Gateway Mode</span>
-                <span>{session?.mode ?? "local-offline"}</span>
-              </div>
-              {telemetry && (
-                <div className="flex justify-between py-1">
-                  <span className="text-slate-500">Latest Trace</span>
-                  <span className="text-sky-300">{telemetry.traceId.slice(0, 16)}...</span>
-                </div>
-              )}
-            </div>
-
-            <div className="mt-4 flex items-center justify-between gap-4">
-              <span className="text-xs text-slate-400">
-                Rotating issues a new EdDSA token and invalidates the previous refresh cookie.
+            <dl className="mt-4 space-y-1.5 rounded-2xl border-2 border-[#e7d5b8] bg-white p-4 font-mono text-xs text-[#3b291c]">
+              <span className="flex justify-between">
+                <dt className="text-[#8c7156]">Algorithm</dt>
+                <dd className="font-bold text-[#059669]">{session?.algorithm ?? "LOCAL-FALLBACK"}</dd>
               </span>
+              <span className="flex justify-between">
+                <dt className="text-[#8c7156]">Session</dt>
+                <dd>{session?.sessionId ?? "offline-preview"}</dd>
+              </span>
+              <span className="flex justify-between">
+                <dt className="text-[#8c7156]">Gateway Mode</dt>
+                <dd>{session?.mode ?? "local-offline"}</dd>
+              </span>
+            </dl>
+
+            <span className="mt-4 flex items-center justify-between gap-4">
+              <p className="text-xs text-[#5c432d]">
+                Rotating issues a fresh EdDSA token and invalidates the old refresh cookie.
+              </p>
               <button
                 type="button"
                 disabled={rotating}
-                onClick={() => void handleRotate()}
-                className="flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/25 disabled:opacity-50"
+                onClick={async () => {
+                  audioEngine.playSfx("scanner");
+                  setRotating(true);
+                  try {
+                    await onRotateSession();
+                  } finally {
+                    setRotating(false);
+                  }
+                }}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border-2 border-[#059669] bg-[#10b981] px-4 py-1.5 text-xs font-bold text-white transition hover:bg-[#059669] disabled:opacity-50"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${rotating ? "animate-spin" : ""}`} />
                 Rotate Token
               </button>
-            </div>
+            </span>
 
-            <div className="mt-5 grid grid-cols-2 gap-2.5">
+            <section className="mt-5 grid grid-cols-2 gap-2.5">
               {ARTIFACT_IDS.map((id) => {
                 const item = ARTIFACT_CATALOG[id];
-                const unlocked = session?.artifacts.includes(id) ?? id === "explorer-compass";
+                const unlocked = unlockedArtifacts.includes(id);
                 return (
-                  <div
+                  <article
                     key={id}
-                    className={`rounded-2xl border p-3 ${
+                    className={`rounded-2xl border-2 p-3 ${
                       unlocked
-                        ? "border-white/20 bg-white/10"
-                        : "border-white/5 bg-slate-950/50 opacity-60"
+                        ? "border-[#fbbf24] bg-[#fffbeb]"
+                        : "border-[#e7d5b8] bg-white/60 opacity-65"
                     }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <span
-                        className="text-xs font-semibold"
-                        style={{ color: unlocked ? item.colorHex : "#94a3b8" }}
+                    <header className="flex items-center justify-between">
+                      <h3
+                        className="font-display text-sm font-bold"
+                        style={{ color: unlocked ? item.colorHex : "#8c7156" }}
                       >
                         {item.name}
-                      </span>
-                      {!unlocked && <Lock className="h-3.5 w-3.5 text-slate-500" />}
-                    </div>
-                    <p className="mt-1 text-[11px] leading-snug text-slate-400">
+                      </h3>
+                      {!unlocked && <Lock className="h-3.5 w-3.5 text-[#8c7156]" />}
+                    </header>
+                    <p className="mt-1 text-[11px] leading-snug text-[#5c432d]">
                       {item.description}
                     </p>
-                  </div>
+                  </article>
                 );
               })}
-            </div>
-          </div>
-        </div>
+            </section>
+          </article>
+        </section>
       )}
-    </div>
+
+      {/* Builder's Journal Modal (Lighthouse Chapter) */}
+      {journalOpen && (
+        <section
+          aria-label="Builder Journal"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#1e293b]/45 p-4 backdrop-blur-sm"
+        >
+          <article className="w-full max-w-lg rounded-3xl border-2 border-[#e7d5b8] bg-[#fffaf0] p-6 shadow-2xl">
+            <header className="flex items-start justify-between">
+              <hgroup>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#059669]">
+                  Cliffside Lighthouse • Builder&apos;s Diary
+                </p>
+                <h2 className="font-display mt-1 text-xl font-bold text-[#2b1e16]">
+                  {JOURNAL_PAGES[journalPage]!.title}
+                </h2>
+              </hgroup>
+              <button
+                type="button"
+                onClick={() => setJournalOpen(false)}
+                className="rounded-xl p-1.5 text-[#7c5c3e] hover:bg-[#fef3c7]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+
+            <p className="mt-4 rounded-2xl border-2 border-[#e7d5b8] bg-white p-4 text-sm leading-relaxed text-[#3b291c]">
+              {JOURNAL_PAGES[journalPage]!.body}
+            </p>
+
+            <footer className="mt-4 flex items-center justify-between">
+              <span className="text-xs font-bold text-[#7c5c3e]">
+                Page {journalPage + 1} of {JOURNAL_PAGES.length}
+              </span>
+              <span className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setJournalPage((p) => (p + JOURNAL_PAGES.length - 1) % JOURNAL_PAGES.length)}
+                  className="rounded-full border border-[#e7d5b8] bg-white px-3 py-1 text-xs font-bold text-[#5c432d]"
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setJournalPage((p) => (p + 1) % JOURNAL_PAGES.length)}
+                  className="rounded-full bg-[#10b981] px-3 py-1 text-xs font-bold text-white"
+                >
+                  Next Page
+                </button>
+              </span>
+            </footer>
+          </article>
+        </section>
+      )}
+    </main>
   );
 }
