@@ -1,6 +1,5 @@
 export const OCEAN_VERTEX_SHADER = /* glsl */ `
   uniform float uTime;
-  uniform float uAudioEnergy;
 
   varying vec3 vWorldPos;
   varying float vElevation;
@@ -8,17 +7,13 @@ export const OCEAN_VERTEX_SHADER = /* glsl */ `
   void main() {
     vec4 worldPosition = modelMatrix * vec4(position, 1.0);
 
-    // Gentle multi-directional ambient swells for a calm, meditative surface
-    float swellA = sin(worldPosition.x * 0.14 + uTime * 0.55) * 0.16;
-    float swellB = cos(worldPosition.z * 0.12 - uTime * 0.48) * 0.16;
-    float swellC = sin((worldPosition.x + worldPosition.z) * 0.22 + uTime * 0.8) * (0.06 + uAudioEnergy * 0.08);
-
-    float elevation = swellA + swellB + swellC;
+    float swellA = sin(worldPosition.x * 0.16 + uTime * 1.1) * 0.14;
+    float swellB = cos(worldPosition.z * 0.14 - uTime * 0.95) * 0.14;
+    float elevation = swellA + swellB;
     worldPosition.y += elevation;
 
     vElevation = elevation;
     vWorldPos = worldPosition.xyz;
-
     gl_Position = projectionMatrix * viewMatrix * worldPosition;
   }
 `;
@@ -26,46 +21,78 @@ export const OCEAN_VERTEX_SHADER = /* glsl */ `
 export const OCEAN_FRAGMENT_SHADER = /* glsl */ `
   uniform float uTime;
   uniform vec3 uDeepColor;
-  uniform vec3 uGlowColor;
+  uniform vec3 uShallowColor;
   uniform vec3 uFogColor;
+  uniform vec3 uSunColor;
   uniform vec3 uSunDir;
-  uniform float uAudioEnergy;
   uniform float uWireframeHint;
+  uniform vec3 uIslands[5];
 
   varying vec3 vWorldPos;
   varying float vElevation;
 
+  float hash21(vec2 p) {
+    p = fract(p * vec2(127.1, 311.7));
+    p += dot(p, p + 34.23);
+    return fract(p.x * p.y);
+  }
+
+  float waterNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+      mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+      f.y
+    );
+  }
+
   void main() {
     vec3 viewDir = normalize(cameraPosition - vWorldPos);
 
-    // Derive soft normal directly from wave derivatives for silky reflections
-    vec3 dx = dFdx(vWorldPos);
-    vec3 dz = dFdy(vWorldPos);
-    vec3 normal = normalize(cross(dz, dx));
-    normal = normalize(mix(vec3(0.0, 1.0, 0.0), normal, 0.45));
-
-    float fresnel = pow(1.0 - max(dot(viewDir, normal), 0.0), 3.6);
-
-    // Moon/sun specular path rippling across the calm sea
-    vec3 halfVec = normalize(normalize(uSunDir) + viewDir);
-    float spec = pow(max(dot(normal, halfVec), 0.0), 56.0) * 0.85;
-
-    float crest = smoothstep(-0.18, 0.28, vElevation);
-    vec3 water = mix(uDeepColor, uGlowColor, crest * 0.18 + fresnel * 0.42);
-    water += mix(uGlowColor, vec3(1.0, 0.96, 0.92), 0.5) * spec * (0.65 + uAudioEnergy * 0.4);
-
-    if (uWireframeHint > 0.01) {
-      float gx = abs(fract(vWorldPos.x * 0.28) - 0.5);
-      float gz = abs(fract(vWorldPos.z * 0.28) - 0.5);
-      float grid = smoothstep(0.025, 0.0, min(gx, gz));
-      water += uGlowColor * grid * 0.4 * uWireframeHint;
+    // Calculate distance to nearest coastal island for shallow turquoise tint + animated surf foam
+    float minEdgeDist = 999.0;
+    for (int i = 0; i < 5; i++) {
+      float d = length(vWorldPos.xz - uIslands[i].xy) - uIslands[i].z;
+      minEdgeDist = min(minEdgeDist, d);
     }
 
-    // Seamless blend into horizon mist so edges never cut off harshly
-    float dist = length(vWorldPos.xz);
-    float mistBlend = smoothstep(24.0, 82.0, dist);
-    vec3 finalCol = mix(water, uFogColor, mistBlend);
+    float shallowFactor = 1.0 - smoothstep(0.0, 7.5, max(minEdgeDist, 0.0));
+    vec3 baseWater = mix(uDeepColor, uShallowColor, shallowFactor * 0.82 + 0.18);
 
-    gl_FragColor = vec4(finalCol, 0.94 * (1.0 - smoothstep(76.0, 96.0, dist)));
+    // Stylized sunlit water caustic ribbons
+    vec2 uvA = vWorldPos.xz * 0.24 + vec2(uTime * 0.12, uTime * 0.08);
+    vec2 uvB = vWorldPos.xz * 0.29 - vec2(uTime * 0.1, uTime * 0.14);
+    float nA = waterNoise(uvA);
+    float nB = waterNoise(uvB);
+    float caustic = smoothstep(0.62, 0.85, abs(nA - nB) * 1.9 + 0.45);
+    baseWater = mix(baseWater, uShallowColor * 1.28, caustic * 0.28);
+
+    // Animated white coastal surf foam washing around beaches
+    float surfWave = sin(minEdgeDist * 2.4 - uTime * 2.4 + nA * 2.5);
+    float foam = (1.0 - smoothstep(0.0, 2.1, max(minEdgeDist, 0.0))) * smoothstep(0.15, 0.72, surfWave);
+    float innerShore = 1.0 - smoothstep(0.0, 0.65, max(minEdgeDist, 0.0));
+    baseWater = mix(baseWater, vec3(0.98, 0.99, 1.0), clamp(foam * 0.75 + innerShore * 0.85, 0.0, 0.92));
+
+    // Gentle sunlit water sparkle path
+    vec3 normal = normalize(vec3((nA - 0.5) * 0.28, 1.0, (nB - 0.5) * 0.28));
+    vec3 halfVec = normalize(normalize(uSunDir) + viewDir);
+    float spec = pow(max(dot(normal, halfVec), 0.0), 48.0);
+    baseWater += uSunColor * spec * 0.55;
+
+    if (uWireframeHint > 0.01) {
+      float gx = abs(fract(vWorldPos.x * 0.25) - 0.5);
+      float gz = abs(fract(vWorldPos.z * 0.25) - 0.5);
+      float grid = smoothstep(0.025, 0.0, min(gx, gz));
+      baseWater += vec3(0.22, 0.74, 0.98) * grid * 0.45 * uWireframeHint;
+    }
+
+    // Vast fade seamlessly into horizon mist
+    float dist = length(vWorldPos.xz);
+    float fogMix = smoothstep(85.0, 210.0, dist);
+    vec3 finalCol = mix(baseWater, uFogColor, fogMix);
+
+    gl_FragColor = vec4(finalCol, 1.0);
   }
 `;

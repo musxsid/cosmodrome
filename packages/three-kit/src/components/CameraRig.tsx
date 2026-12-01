@@ -5,14 +5,15 @@ import * as THREE from "three";
 
 export interface CameraRigProps {
   readonly focusPoint: readonly [number, number, number];
-  readonly isZoomedIn: boolean;
+  readonly isOverworldOverview: boolean;
+  readonly isStoryMode: boolean;
 }
 
 /**
- * Smoothly glides the camera to each newly selected zone while giving the user
- * silky 360-degree damped orbit + zoom control around the active island.
+ * Smoothly glides between the wide sunlit archipelago overview and cozy close-ups
+ * on individual story islands while keeping damped 360-degree mouse orbit silky.
  */
-export function CameraRig({ focusPoint, isZoomedIn }: CameraRigProps) {
+export function CameraRig({ focusPoint, isOverworldOverview, isStoryMode }: CameraRigProps) {
   const controlsRef = useRef<ComponentRef<typeof OrbitControls>>(null);
   const { camera } = useThree();
   const isTransitioning = useRef(true);
@@ -22,27 +23,33 @@ export function CameraRig({ focusPoint, isZoomedIn }: CameraRigProps) {
 
   useEffect(() => {
     const [fx, fy, fz] = focusPoint;
-    desiredTarget.set(fx, fy + 1.1, fz);
-    if (isZoomedIn) {
-      desiredCamPos.set(fx + 2.2, fy + 3.6, fz + 8.8);
+    if (isStoryMode) {
+      // Intimate 3/4 storytelling diorama framing showcasing island + boardwalk/trees
+      desiredTarget.set(0, 1.75, 0);
+      desiredCamPos.set(3.4, 6.2, 16.2);
+    } else if (isOverworldOverview) {
+      // Vast open-sea framing showing Sunlit Harbor + distant islands
+      desiredTarget.set(fx, fy + 1.2, fz);
+      desiredCamPos.set(fx + 5.5, fy + 11.5, fz + 27.5);
     } else {
-      desiredCamPos.set(fx, fy + 7.2, fz + 18.8);
+      desiredTarget.set(fx, fy + 1.35, fz);
+      desiredCamPos.set(fx + 3.2, fy + 5.2, fz + 13.5);
     }
     isTransitioning.current = true;
-  }, [focusPoint, isZoomedIn, desiredTarget, desiredCamPos]);
+  }, [focusPoint, isOverworldOverview, isStoryMode, desiredTarget, desiredCamPos]);
 
   useFrame((_, delta) => {
     const controls = controlsRef.current;
     if (!controls) return;
 
     const dt = Math.min(delta, 0.05);
-    const alpha = 1 - Math.exp(-3.4 * dt);
+    const alpha = 1 - Math.exp(-3.2 * dt);
 
     controls.target.lerp(desiredTarget, alpha);
 
     if (isTransitioning.current) {
       camera.position.lerp(desiredCamPos, alpha);
-      if (camera.position.distanceTo(desiredCamPos) < 0.14) {
+      if (camera.position.distanceTo(desiredCamPos) < 0.16) {
         isTransitioning.current = false;
       }
     }
@@ -56,12 +63,12 @@ export function CameraRig({ focusPoint, isZoomedIn }: CameraRigProps) {
       enableDamping
       dampingFactor={0.05}
       enablePan={false}
-      minDistance={5.2}
-      maxDistance={30}
-      minPolarAngle={0.25}
-      maxPolarAngle={Math.PI * 0.46}
+      minDistance={6.5}
+      maxDistance={52}
+      minPolarAngle={0.22}
+      maxPolarAngle={Math.PI * 0.455}
       rotateSpeed={0.62}
-      zoomSpeed={0.78}
+      zoomSpeed={0.82}
       onStart={() => {
         isTransitioning.current = false;
       }}
