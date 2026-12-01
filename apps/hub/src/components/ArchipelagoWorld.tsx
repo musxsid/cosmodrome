@@ -1,87 +1,68 @@
 "use client";
 
-import { ISLAND_IDS, ISLANDS, type IslandId, type WorldMood } from "@cosmodrome/contracts";
-import { FloatingIslandBase, SoftFireflies } from "@cosmodrome/three-kit";
-import { Float, Html } from "@react-three/drei";
-import { useMemo, useState } from "react";
+import { ISLAND_IDS, ISLANDS, type IslandId } from "@cosmodrome/contracts";
+import { ModelAsset, SoftFireflies, StylizedIslandBase } from "@cosmodrome/three-kit";
+import { Html } from "@react-three/drei";
+import { useFrame } from "@react-three/fiber";
+import { useRef, useState } from "react";
 import * as THREE from "three";
-import { CompanionBot } from "./CompanionBot";
-import { ZoneLandmark } from "./ZoneLandmarks";
 
 export interface ArchipelagoWorldProps {
   readonly activeIsland: IslandId;
   readonly onSelectIsland: (id: IslandId) => void;
   readonly onHoverIsland?: () => void;
-  readonly companionOpen: boolean;
-  readonly onToggleCompanion: () => void;
-  readonly mood: WorldMood;
+  readonly harborLit: boolean;
+  readonly wireframe: boolean;
   readonly audioEnergyRef: React.MutableRefObject<number>;
 }
 
 const ISLAND_SEEDS: Record<IslandId, number> = {
-  hub: 1.4,
-  foundry: 2.8,
-  studio: 4.1,
-  arcade: 5.7,
-  signal: 7.3,
+  hub: 1.3,
+  studio: 2.7,
+  arcade: 4.1,
+  foundry: 5.5,
+  signal: 7.2,
 };
 
-function OrbitalLightBridge({
-  to,
-  accentHex,
-}: {
-  to: readonly [number, number, number];
-  accentHex: string;
-}) {
-  const geometry = useMemo(() => {
-    const hubCenter = new THREE.Vector3(0, 0.15, 0);
-    const islandCenter = new THREE.Vector3(to[0], to[1] + 0.15, to[2]);
-    const dir = islandCenter.clone().sub(hubCenter).normalize();
-
-    // Anchor smoothly to island rims so energy arcs never spear into island decks
-    const start = hubCenter.clone().addScaledVector(dir, 2.75);
-    const end = islandCenter.clone().addScaledVector(dir, -1.95);
-    const mid = start.clone().lerp(end, 0.5);
-    mid.y += 1.45;
-    const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
-    return new THREE.TubeGeometry(curve, 32, 0.015, 6, false);
-  }, [to]);
-
-  return (
-    <mesh geometry={geometry}>
-      <meshStandardMaterial
-        color={accentHex}
-        emissive={accentHex}
-        emissiveIntensity={0.65}
-        transparent
-        opacity={0.32}
-      />
-    </mesh>
-  );
-}
-
+/**
+ * Renders the vast golden-hour coastal overworld: 5 populated islands across
+ * a sunlit turquoise ocean with animated sailboats, windmills, trees, and piers.
+ */
 export function ArchipelagoWorld({
   activeIsland,
   onSelectIsland,
   onHoverIsland,
-  companionOpen,
-  onToggleCompanion,
-  mood,
+  harborLit,
+  wireframe,
   audioEnergyRef,
 }: ArchipelagoWorldProps) {
   const [hoveredIsland, setHoveredIsland] = useState<IslandId | null>(null);
-  const blueprint = mood === "blueprint";
+  const roamingBoatRef = useRef<THREE.Group>(null);
+  const windmillSpinRef = useRef<THREE.Group>(null);
+
+  useFrame((state, delta) => {
+    const dt = Math.min(delta, 0.05);
+    const t = state.clock.elapsedTime;
+
+    if (roamingBoatRef.current) {
+      const a = t * 0.11;
+      const rx = Math.cos(a) * 14.5;
+      const rz = Math.sin(a) * 12.5;
+      roamingBoatRef.current.position.set(rx, Math.sin(t * 1.4) * 0.08 - 0.12, rz);
+      roamingBoatRef.current.rotation.y = -a + Math.PI;
+    }
+
+    if (windmillSpinRef.current) {
+      windmillSpinRef.current.rotation.y += dt * 0.6;
+    }
+  });
 
   return (
     <group>
-      {/* Subtle Celestial Bridges Connecting Cosmodrome Hub to Each World */}
-      {ISLAND_IDS.filter((id) => id !== "hub").map((id) => (
-        <OrbitalLightBridge
-          key={`bridge-${id}`}
-          to={ISLANDS[id].orbitPosition}
-          accentHex={ISLANDS[id].accentHex}
-        />
-      ))}
+      {/* Roaming Wooden Sailboat Cruising Across the Open Sea */}
+      <group ref={roamingBoatRef}>
+        <ModelAsset url="/models/watercraft/boat-sail-a.glb" scale={1.15} />
+      </group>
 
       {ISLAND_IDS.map((id) => {
         const island = ISLANDS[id];
@@ -92,61 +73,101 @@ export function ArchipelagoWorld({
 
         return (
           <group key={id} position={[px, py, pz]}>
-            <Float
-              speed={isHub ? 0.9 : 1.25}
-              rotationIntensity={0.04}
-              floatIntensity={0.28}
-            >
-              <FloatingIslandBase
-                radius={isHub ? 2.85 : 2.05}
-                depth={isHub ? 2.6 : 1.95}
-                seed={ISLAND_SEEDS[id]}
-                capColor={island.atmosphere.islandCap}
-                rockColor={island.atmosphere.islandRock}
-                cloudColor={island.atmosphere.cloudColor}
-                wireframe={blueprint}
-                onClick={() => onSelectIsland(id)}
-                onHoverChange={(over) => {
-                  setHoveredIsland(over ? id : null);
-                  if (over) onHoverIsland?.();
-                }}
-              />
+            <StylizedIslandBase
+              radius={isHub ? 6.4 : 5.1}
+              height={isHub ? 1.65 : 1.45}
+              seed={ISLAND_SEEDS[id]}
+              sandColor={island.atmosphere.sandColor}
+              grassColor={island.atmosphere.grassColor}
+              cliffColor={island.atmosphere.cliffColor}
+              wireframe={wireframe}
+              onClick={() => onSelectIsland(id)}
+              onHoverChange={(over) => {
+                setHoveredIsland(over ? id : null);
+                if (over) onHoverIsland?.();
+              }}
+            />
 
-              <ZoneLandmark
-                id={id}
-                accentHex={island.accentHex}
-                isActive={isActive}
-                blueprint={blueprint}
-                audioEnergyRef={audioEnergyRef}
-              />
+            <SoftFireflies
+              count={isActive ? 45 : 22}
+              radius={isHub ? 6.0 : 4.6}
+              color={island.companion.spiritColor}
+              audioEnergyRef={audioEnergyRef}
+            />
 
-              <SoftFireflies
-                count={isActive ? 75 : 32}
-                radius={isHub ? 4.8 : 3.4}
-                color={island.accentHex}
-                audioEnergyRef={audioEnergyRef}
-              />
+            {/* Rich CC0 Scenery Per Island */}
+            {id === "hub" && (
+              <group>
+                <ModelAsset url="/models/nature/tree_oak.glb" position={[-2.5, 1.45, -1.8]} scale={1.2} />
+                <ModelAsset url="/models/nature/tree_pineTallA_detailed.glb" position={[2.8, 1.45, -1.9]} scale={1.15} />
+                <ModelAsset url="/models/nature/tent_detailedOpen.glb" position={[-1.9, 1.45, 0.9]} rotation={[0, 0.6, 0]} scale={1.2} />
+                <ModelAsset url="/models/nature/campfire_stones.glb" position={[0.2, 1.45, 1.1]} scale={1.2} />
+                <ModelAsset url="/models/pirate/structure-platform-dock.glb" position={[0, 0.45, 5.6]} scale={1.25} />
+                <ModelAsset url="/models/pirate/chest.glb" position={[0.9, 0.72, 5.4]} scale={1.1} />
+                <ModelAsset url="/models/fantasy-town/lantern.glb" position={[-0.9, 0.72, 5.3]} scale={1.25} />
+                <ModelAsset url="/models/watercraft/boat-row-small.glb" position={[2.4, -0.1, 6.6]} rotation={[0, -0.4, 0]} scale={1.1} />
+                {harborLit && (
+                  <pointLight position={[0.2, 2.4, 1.1]} color="#fb923c" intensity={5} distance={12} />
+                )}
+              </group>
+            )}
 
-              {isHovered && !isActive && (
-                <Html position={[0, 3.25, 0]} center distanceFactor={13}>
-                  <div className="pointer-events-none whitespace-nowrap rounded-full border border-white/25 bg-slate-950/80 px-3.5 py-1 text-xs font-medium text-white backdrop-blur-md shadow-xl">
-                    Fly to <span style={{ color: island.accentHex }}>{island.name}</span>
-                  </div>
-                </Html>
-              )}
-            </Float>
+            {id === "studio" && (
+              <group>
+                <ModelAsset url="/models/nature/tree_fat_fall.glb" position={[-2.2, 1.28, -1.4]} scale={1.25} />
+                <ModelAsset url="/models/nature/tree_fat_fall.glb" position={[2.1, 1.28, -1.0]} scale={1.15} />
+                <ModelAsset url="/models/fantasy-town/fountain-round-detail.glb" position={[0, 1.32, 0.2]} scale={1.15} />
+                <ModelAsset url="/models/fantasy-town/stall-green.glb" position={[-1.4, 1.32, 1.6]} rotation={[0, 0.5, 0]} scale={1.1} />
+              </group>
+            )}
+
+            {id === "arcade" && (
+              <group>
+                <ModelAsset url="/models/nature/tree_palmDetailedTall.glb" position={[-2.2, 1.25, -1.2]} scale={1.15} />
+                <ModelAsset url="/models/mini-arcade/arcade-machine.glb" position={[-0.9, 1.28, 0.2]} scale={1.25} />
+                <ModelAsset url="/models/mini-arcade/prize-wheel.glb" position={[1.2, 1.28, 0.5]} scale={1.25} />
+                <ModelAsset url="/models/fantasy-town/stall-red.glb" position={[0.2, 1.28, -1.3]} scale={1.1} />
+                <ModelAsset url="/models/pirate/structure-platform-dock.glb" position={[0, 0.4, 4.4]} scale={1.1} />
+              </group>
+            )}
+
+            {id === "foundry" && (
+              <group>
+                <ModelAsset url="/models/fantasy-town/watermill-wide.glb" position={[-1.4, 1.3, 0.2]} rotation={[0, 0.4, 0]} scale={1.0} />
+                <group ref={windmillSpinRef} position={[1.4, 1.3, -0.4]}>
+                  <ModelAsset url="/models/fantasy-town/windmill.glb" scale={1.15} />
+                </group>
+                <ModelAsset url="/models/nature/tree_pineTallA_detailed.glb" position={[-2.4, 1.28, -1.6]} scale={1.1} />
+              </group>
+            )}
+
+            {id === "signal" && (
+              <group>
+                <ModelAsset url="/models/pirate/tower-complete-large.glb" position={[0, 1.3, -0.6]} scale={1.1} />
+                <ModelAsset url="/models/nature/tree_pineTallA_detailed.glb" position={[-2.2, 1.28, -1.2]} scale={1.1} />
+                <ModelAsset url="/models/nature/campfire_stones.glb" position={[1.4, 1.3, 1.5]} scale={1.2} />
+                <ModelAsset url="/models/nature/canoe.glb" position={[-1.5, -0.05, 4.7]} rotation={[0, 0.4, 0]} scale={1.1} />
+              </group>
+            )}
+
+            {/* Cozy Floating Island Signpost Label */}
+            {(hoveredIsland === id || isActive) && (
+              <Html position={[0, isHub ? 5.2 : 5.4, 0]} center distanceFactor={22}>
+                <button
+                  type="button"
+                  onClick={() => onSelectIsland(id)}
+                  className="whitespace-nowrap rounded-full border-2 border-[#e7d5b8] bg-[#fffaf0]/95 px-3.5 py-1.5 text-center shadow-lg transition hover:scale-105"
+                >
+                  <span className="block text-xs font-bold text-[#2b1e16]">{island.name}</span>
+                  <span className="block text-[10px] font-medium text-[#7c5c3e]">
+                    {isHovered ? "Click to enter story" : island.chapterTitle}
+                  </span>
+                </button>
+              </Html>
+            )}
           </group>
         );
       })}
-
-      {/* Animated Per-Zone 3D Companion ("Nova") */}
-      <CompanionBot
-        activeIsland={activeIsland}
-        companionOpen={companionOpen}
-        onToggleCompanion={onToggleCompanion}
-        onHoverCompanion={onHoverIsland}
-        audioEnergyRef={audioEnergyRef}
-      />
     </group>
   );
 }
