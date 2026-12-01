@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-01
-- **Decision Makers:** Founder / Tech Lead & Architecture Team
+- **Author:** Siddharth Shakya (`@musxsid`)
 
 ## Context
 

@@ -32,12 +32,13 @@ Frontend apps never call backend services or databases directly. Every request m
 
 ---
 
-## 3. Smooth 60–120 FPS 3D & Procedural Game Audio (`three-kit` + `audio-engine`)
+## 3. Smooth 60–120 FPS 3D, Per-Zone Atmospheres & Procedural Game Audio (`three-kit` + `audio-engine`)
 
 ### Plain English
-Instead of loading heavy MP3 sound files or spamming React state 60 times a second, we generate ambient music mathematically in the browser and mutate GPU transforms directly inside `requestAnimationFrame`.
+Instead of loading heavy MP3 sound files, using flat geometric boxes, or spamming React state 60 times a second, every island uses procedurally sculpted terrain, refractive glass domes, bokeh fireflies, selective HDR bloom, and a live 3D companion (`Nova`) that shifts its aura and flight style per zone.
 
 ### Under the Hood
-- **Zero-Allocation Render Loop:** `InstancedCrystalField` renders 280 spinning octahedral shards in **1 GPU draw call** using a single pre-allocated `THREE.Object3D` matrix helper inside `useFrame`. No `setState` is ever called per frame.
-- **GLSL Fragment & Vertex Shaders:** The atmospheric sky dome (`SKY_FRAGMENT_SHADER`) and iridescent wave sea (`OCEAN_FRAGMENT_SHADER`) run directly on the GPU, pulsing live from `audioEnergyRef.current`.
-- **Pause-Menu Low-Pass Filter:** When you press `Cmd+K` or open your Passport Backpack, `CosmodromeAudioEngine.setMuffled(true)` smoothly sweeps a `BiquadFilterNode` down from `18,000 Hz` to `650 Hz`, giving that warm "behind-glass" AAA pause-screen audio feel.
+- **Per-Zone Atmosphere Interpolation:** `resolveAtmosphere` smoothly lerps the sky dome zenith/horizon, solar halo (`uSunDir`), exponential horizon fog (`<fogExp2>`), and specular water shaders whenever you switch between `Hub`, `Foundry`, `Studio`, `Arcade`, and `Signal`.
+- **Zero-Allocation Render Loop:** `InstancedCrystalField` renders 180 distant prism shards in **1 GPU draw call**, `SoftFireflies` uses a custom Gaussian radial fragment shader, and `Nova` (`CompanionBot`) interpolates position, turn banking, and eye blinks inside `useFrame` with zero per-frame React re-renders.
+- **Selective Post-Processing:** `EffectComposer` applies `Bloom` (`luminanceThreshold: 0.85`) and `Vignette` in `ultra` and `balanced` tiers, and disables automatically in `lite` mode.
+- **Pause-Menu Low-Pass Filter:** When you press `Cmd+K` or open your Passport Backpack, `CosmodromeAudioEngine.setMuffled(true)` smoothly sweeps a `BiquadFilterNode` down from `18,000 Hz` to `650 Hz`, giving that warm "behind-glass" pause-screen audio feel.

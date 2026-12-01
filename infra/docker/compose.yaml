@@ -13,7 +13,7 @@ services:
       ARCADE_DB_PASSWORD: ${ARCADE_DB_PASSWORD:-dev_arcade_pass}
       SIGNAL_DB_PASSWORD: ${SIGNAL_DB_PASSWORD:-dev_signal_pass}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "${POSTGRES_PORT:-5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./postgres/init:/docker-entrypoint-initdb.d:ro

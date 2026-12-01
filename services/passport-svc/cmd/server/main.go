@@ -22,7 +22,7 @@ func main() {
 	}))
 
 	addr := envOr("PASSPORT_ADDR", ":8081")
-	dsn := envOr("PASSPORT_DATABASE_URL", "postgres://passport_svc:dev_passport_pass@localhost:5432/passport_db?sslmode=disable")
+	dsn := envOr("PASSPORT_DATABASE_URL", "postgres://passport_svc:dev_passport_pass@localhost:5433/passport_db?sslmode=disable")
 	allowFallback := envOr("ALLOW_MEMORY_FALLBACK", "true") == "true"
 
 	keys, err := auth.NewEphemeralKeyManager()
