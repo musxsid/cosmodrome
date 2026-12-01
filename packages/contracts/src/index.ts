@@ -1,16 +1,16 @@
-export const ISLAND_IDS = ["hub", "foundry", "studio", "arcade", "signal"] as const;
+export const ISLAND_IDS = ["hub", "studio", "arcade", "foundry", "signal"] as const;
 export type IslandId = (typeof ISLAND_IDS)[number];
 
 export type AudioBiomeId =
   | "orbital-wind"
-  | "reactor-hum"
   | "glass-rain"
   | "neon-synth"
+  | "reactor-hum"
   | "pirate-lofi";
 
 export type QualityTier = "ultra" | "balanced" | "lite";
 
-export type WorldMood = "auto" | "dawn" | "twilight" | "midnight" | "blueprint";
+export type WorldMood = "auto" | "morning" | "golden" | "twilight" | "blueprint";
 
 export interface ZoneAtmosphere {
   readonly skyZenith: string;
@@ -18,11 +18,21 @@ export interface ZoneAtmosphere {
   readonly fogColor: string;
   readonly fogDensity: number;
   readonly waterDeep: string;
-  readonly waterGlow: string;
-  readonly islandCap: string;
-  readonly islandRock: string;
-  readonly cloudColor: string;
+  readonly waterShallow: string;
+  readonly sandColor: string;
+  readonly grassColor: string;
+  readonly cliffColor: string;
+  readonly sunColor: string;
   readonly sunPosition: readonly [number, number, number];
+  readonly mountainColor: string;
+}
+
+export interface StoryTask {
+  readonly id: string;
+  readonly title: string;
+  readonly spiritInstruction: string;
+  readonly actionLabel: string;
+  readonly completionNote: string;
 }
 
 export interface CompanionPrompt {
@@ -32,15 +42,18 @@ export interface CompanionPrompt {
 
 export interface CompanionProfile {
   readonly name: string;
-  readonly personaTitle: string;
+  readonly title: string;
   readonly vibeTag: string;
   readonly greeting: string;
+  readonly spiritColor: string;
   readonly prompts: readonly CompanionPrompt[];
 }
 
 export interface IslandManifest {
   readonly id: IslandId;
+  readonly chapterNumber: number;
   readonly name: string;
+  readonly chapterTitle: string;
   readonly subtitle: string;
   readonly subdomainPrefix: string;
   readonly audioBiome: AudioBiomeId;
@@ -50,237 +63,403 @@ export interface IslandManifest {
   readonly summary: string;
   readonly atmosphere: ZoneAtmosphere;
   readonly companion: CompanionProfile;
+  readonly tasks: readonly StoryTask[];
 }
 
 /**
- * Authoritative registry of every Cosmodrome world, its subdomain,
- * sensory biome, per-zone atmosphere, 3D orbit anchor, and companion persona.
+ * Authoritative registry of Cosmodrome's warm coastal archipelago:
+ * golden-hour biomes, Spirit Guide ("Kori") story scripts, and playable per-island quests.
  */
 export const ISLANDS: Record<IslandId, IslandManifest> = {
   hub: {
     id: "hub",
-    name: "Cosmodrome Hub",
-    subtitle: "Orbital Sanctuary & Spatial Launchpad",
+    chapterNumber: 1,
+    name: "Sunlit Harbor",
+    chapterTitle: "Chapter 1: Adrift at Dawn",
+    subtitle: "The Vast Sea & Traveler's Cove",
     subdomainPrefix: "",
     audioBiome: "orbital-wind",
-    accentHex: "#38bdf8",
+    accentHex: "#f59e0b",
     orbitPosition: [0, 0, 0],
     phase: 1,
     summary:
-      "Serene orbital sanctuary linking every creative and systems world across Cosmodrome.",
+      "A warm coastal harbor surrounded by sunlit turquoise water, distant misty peaks, and wooden ferries linking four distant realms.",
     atmosphere: {
-      skyZenith: "#071126",
-      skyHorizon: "#1b4d89",
-      fogColor: "#112b4f",
-      fogDensity: 0.015,
-      waterDeep: "#040d1e",
-      waterGlow: "#38bdf8",
-      islandCap: "#1e293b",
-      islandRock: "#0f172a",
-      cloudColor: "#93c5fd",
-      sunPosition: [18, 12, -24],
+      skyZenith: "#38bdf8",
+      skyHorizon: "#fde68a",
+      fogColor: "#cbeafe",
+      fogDensity: 0.0055,
+      waterDeep: "#0369a1",
+      waterShallow: "#2dd4bf",
+      sandColor: "#fde68a",
+      grassColor: "#4ade80",
+      cliffColor: "#9a7b5c",
+      sunColor: "#fff7ed",
+      sunPosition: [42, 28, -55],
+      mountainColor: "#7dd3fc",
     },
     companion: {
-      name: "Nova",
-      personaTitle: "Sanctuary Guide",
-      vibeTag: "Serene • Orbital",
+      name: "Kori",
+      title: "Lantern Spirit Guide",
+      vibeTag: "Warm Morning Breeze",
+      spiritColor: "#fbbf24",
       greeting:
-        "Welcome aboard Cosmodrome. Orbit freely around the sanctuary, or pick any world below to shift the entire atmosphere.",
+        "Oh! A traveler washed ashore at Sunlit Harbor! Don't worry—I'm Kori. Follow my little lanterns and we'll wake the harbor and explore all four islands together.",
       prompts: [
         {
-          label: "Give me the 30-sec tour",
+          label: "Where am I?",
           answer:
-            "Cosmodrome is a multi-domain 3D OS. Each island represents a real domain—Systems Engineering (Foundry), Visual Art (Studio), Games (Arcade), and Audio/Logs (Signal)—backed by Go microservices and Zero-Trust EdDSA auth.",
+            "You're in Cosmodrome—Siddharth's interactive universe. Every distant island on this sea holds a different piece of his craft: Art, Games, Systems Engineering, and Stories.",
         },
         {
-          label: "How does the 3D stay smooth?",
+          label: "How do I move around?",
           answer:
-            "The sea, sky dome, and fireflies run directly inside GPU GLSL shaders, while floating debris uses single-draw-call instancing and zero React state updates inside the animation loop.",
+            "Drag anywhere on the sky or water to look around, scroll to zoom closer, or tap any island across the sea (or in the compass dock below) to sail straight into its story!",
         },
         {
-          label: "What's happening in the backend?",
+          label: "I'm a recruiter in a hurry!",
           answer:
-            "Every session is verified by a Go API Gateway (`gateway-edge`) with Redis sliding-window rate limits and an asymmetric Ed25519 Passport service (`passport-svc`) with refresh-token reuse detection.",
+            "Click the Golden Briefcase ('Traveler's Brief' or press Cmd/Ctrl+K) anytime for a crisp 60-second architectural overview—or toggle 'Free Roam' at the top right to skip my walkthrough.",
         },
       ],
     },
-  },
-  foundry: {
-    id: "foundry",
-    name: "The Foundry",
-    subtitle: "Obsidian Sanctuary & Systems Bunker",
-    subdomainPrefix: "foundry",
-    audioBiome: "reactor-hum",
-    accentHex: "#f97316",
-    orbitPosition: [11.5, 0.7, -6.5],
-    phase: 3,
-    summary:
-      "Minimalist obsidian reactor housing live distributed-systems sandboxes, gRPC/mTLS telemetry, and circuit-breaker chaos.",
-    atmosphere: {
-      skyZenith: "#0c0705",
-      skyHorizon: "#4a1f10",
-      fogColor: "#241109",
-      fogDensity: 0.018,
-      waterDeep: "#0e0604",
-      waterGlow: "#fb923c",
-      islandCap: "#1c1917",
-      islandRock: "#0c0a09",
-      cloudColor: "#fdba74",
-      sunPosition: [22, 8, -18],
-    },
-    companion: {
-      name: "Nova // Forge",
-      personaTitle: "Systems Tactician",
-      vibeTag: "Focused • Amber Telemetry",
-      greeting:
-        "Reactor conduits are calm and nominal. Here in The Foundry, we stress-test Go microservices, circuit breakers, and RabbitMQ recovery.",
-      prompts: [
-        {
-          label: "Why Go microservices?",
-          answer:
-            "Go compiles to small binaries with ~15-30 MB RAM footprints and fast concurrency—ideal for running an edge gateway, WebSocket presence hub, and auth services side-by-side.",
-        },
-        {
-          label: "What makes auth Zero-Trust?",
-          answer:
-            "Only `passport-svc` holds the Ed25519 private signing key. `gateway-edge` verifies tokens via JWKS, and replaying an old refresh cookie revokes the entire token family immediately.",
-        },
-        {
-          label: "What unlocks in Phase 3?",
-          answer:
-            "Interactive distributed fault injection: trip a circuit breaker, watch RabbitMQ Dead-Letter Queues catch failed jobs, and inspect live OpenTelemetry spans in 3D.",
-        },
-      ],
-    },
+    tasks: [
+      {
+        id: "hub-beacon",
+        title: "Light the Harbor Lanterns",
+        spiritInstruction:
+          "First things first, traveler! Tap the glowing campfire & pier lanterns (or press 'Light Harbor') to wake the cove.",
+        actionLabel: "Light the Harbor",
+        completionNote:
+          "Warm golden light fills the pier—the morning sea is officially awake!",
+      },
+      {
+        id: "hub-compass",
+        title: "Claim Your Voyager Compass",
+        spiritInstruction:
+          "See that wooden treasure chest on the dock? Open it to stamp your Zero-Trust Guest Passport and grab your Voyager Compass.",
+        actionLabel: "Open Sailor's Chest",
+        completionNote:
+          "Passport stamped with an Ed25519 signature—your Voyager Compass is tucked safely in your Satchel!",
+      },
+      {
+        id: "hub-sail",
+        title: "Chart Your First Voyage",
+        spiritInstruction:
+          "Look out across the waves! Pick any of the four distant islands—Blossom Garden, Sunset Pier, Clockwork Cove, or Cliffside Lighthouse—to sail there next.",
+        actionLabel: "Sail to Blossom Garden",
+        completionNote:
+          "Wind fills the sails! Every realm across the horizon is now open to explore.",
+      },
+    ],
   },
   studio: {
     id: "studio",
-    name: "Glass Conservatory",
-    subtitle: "Refractive Art Atrium & Shader Lab",
+    chapterNumber: 2,
+    name: "Blossom Garden",
+    chapterTitle: "Chapter 2: The Glass Atelier",
+    subtitle: "Warm Artworks, Petals & Shader Craft",
     subdomainPrefix: "studio",
     audioBiome: "glass-rain",
-    accentHex: "#c084fc",
-    orbitPosition: [-11.5, 1.3, -5.5],
+    accentHex: "#ec4899",
+    orbitPosition: [-22, 0.2, -14],
     phase: 4,
     summary:
-      "Sunlit floating glass atrium showcasing 3D sculptures, layered parallax art, and interactive shader deconstruction.",
+      "A sunlit botanical courtyard with swaying blossom trees, a stone fountain, and interactive art frames you can peel back layer by layer.",
     atmosphere: {
-      skyZenith: "#161029",
-      skyHorizon: "#6b4ca5",
-      fogColor: "#2b1d47",
-      fogDensity: 0.014,
-      waterDeep: "#0e081c",
-      waterGlow: "#c084fc",
-      islandCap: "#2e1f47",
-      islandRock: "#181029",
-      cloudColor: "#e9d5ff",
-      sunPosition: [-20, 15, -20],
+      skyZenith: "#60a5fa",
+      skyHorizon: "#fbcfe8",
+      fogColor: "#fce7f3",
+      fogDensity: 0.006,
+      waterDeep: "#0284c7",
+      waterShallow: "#38bdf8",
+      sandColor: "#fef3c7",
+      grassColor: "#86efac",
+      cliffColor: "#a88479",
+      sunColor: "#fff1f2",
+      sunPosition: [-38, 26, -45],
+      mountainColor: "#c4b5fd",
     },
     companion: {
-      name: "Nova // Muse",
-      personaTitle: "Gallery Curator",
-      vibeTag: "Dreamy • Prism Glass",
+      name: "Kori • Atelier",
+      title: "Curator Sprite",
+      vibeTag: "Golden Cherry Blossoms",
+      spiritColor: "#f472b6",
       greeting:
-        "Notice how twilight refracts across the conservatory glass. Shift your orbit slowly—this space is built for visual calm and detail.",
+        "Smell the warm cherry blossoms? Welcome to the Glass Atelier. Let's peel back the hidden art layers and paint the garden sunlight together.",
       prompts: [
         {
-          label: "How is the glass dome rendered?",
+          label: "What's the Layer Peel slider?",
           answer:
-            "It uses Three.js physical shading with specular clearcoat, procedural Lightformer studio reflections, and selective HDR bloom so highlights feel soft and luminous.",
+            "Every artwork here can be dragged backward in time—from finished lit scene to wireframe geometry and raw hand-drawn sketch!",
         },
         {
-          label: "What art goes in Phase 4?",
+          label: "How does this stay 60 FPS?",
           answer:
-            "Layered 2D-to-3D parallax dioramas, custom GLSL sculptures, and a live Deconstruct Slider peeling every piece from final render back to wireframe and raw sketch.",
+            "Curated CC0 low-poly models, a single shared colormap texture per kit, and instanced petals let lush foliage run silky-smooth even on laptops.",
         },
       ],
     },
+    tasks: [
+      {
+        id: "studio-peel",
+        title: "Inspect Artwork Layers",
+        spiritInstruction:
+          "Try dragging the Layer Peel slider below 40% to peek at the hidden wireframe skeleton behind the garden centerpiece!",
+        actionLabel: "Reveal Wireframe Layer",
+        completionNote:
+          "You uncovered the geometry craft beneath the petals!",
+      },
+      {
+        id: "studio-palette",
+        title: "Mix the Garden Sunlight",
+        spiritInstruction:
+          "Pick a fresh sunlight tint for the conservatory fountain and flowers to watch the whole courtyard shift moods.",
+        actionLabel: "Shift Blossom Palette",
+        completionNote:
+          "The afternoon light melts across the blossoms like watercolor.",
+      },
+      {
+        id: "studio-prism",
+        title: "Claim the Prism Blossom Core",
+        spiritInstruction:
+          "One final step in this chapter—collect the Prism Blossom Core for your Traveler's Satchel!",
+        actionLabel: "Collect Prism Core",
+        completionNote:
+          "Prism Shader Core added to your Satchel—ready for the next island!",
+      },
+    ],
   },
   arcade: {
     id: "arcade",
-    name: "The Neon Pier",
-    subtitle: "Midnight Synth Pier & Playable 3D Games",
+    chapterNumber: 3,
+    name: "Sunset Pier",
+    chapterTitle: "Chapter 3: Boardwalk Festival",
+    subtitle: "Lanterns, Prize Wheels & Mini-Games",
     subdomainPrefix: "arcade",
     audioBiome: "neon-synth",
-    accentHex: "#f472b6",
-    orbitPosition: [8.8, -0.3, 9.6],
+    accentHex: "#f97316",
+    orbitPosition: [21, 0, 16],
     phase: 5,
     summary:
-      "Midnight neon boardwalk running 3D skill games, ghost replays, and RabbitMQ cheat-resistant verification.",
+      "A golden-hour boardwalk pier humming with wooden arcade booths, spinning prize wheels, and playable 3D ring-catching games.",
     atmosphere: {
-      skyZenith: "#070312",
-      skyHorizon: "#5e1758",
-      fogColor: "#1f0826",
-      fogDensity: 0.017,
-      waterDeep: "#070210",
-      waterGlow: "#f472b6",
-      islandCap: "#1b102b",
-      islandRock: "#0b0514",
-      cloudColor: "#f9a8d4",
-      sunPosition: [14, 7, 22],
+      skyZenith: "#4c1d95",
+      skyHorizon: "#fb923c",
+      fogColor: "#fed7aa",
+      fogDensity: 0.0065,
+      waterDeep: "#1e3a8a",
+      waterShallow: "#fb7185",
+      sandColor: "#fcd34d",
+      grassColor: "#65a30d",
+      cliffColor: "#785540",
+      sunColor: "#ffedd5",
+      sunPosition: [35, 11, 50],
+      mountainColor: "#a855f7",
     },
     companion: {
-      name: "Nova // Pixel",
-      personaTitle: "Arcade Challenger",
-      vibeTag: "Electric • Midnight Synth",
+      name: "Kori • Spark",
+      title: "Festival Host",
+      vibeTag: "Warm Boardwalk Sunset",
+      spiritColor: "#fb923c",
       greeting:
-        "Synth oscillators synced. Notice my pulse matches the audio spectrum—ready to chase ghost replays on the Neon Pier?",
+        "Hear the boardwalk synth? The Sunset Pier Festival is live! Give the wooden prize wheel a spin and catch floating rings over the pier.",
       prompts: [
         {
-          label: "How does anti-cheat work?",
+          label: "How does anti-cheat work later?",
           answer:
-            "Instead of trusting raw client scores, runs submit signed input logs to RabbitMQ (`arcade.run.submitted`) where a worker validates timing before updating Redis leaderboards.",
+            "When scores sync to `arcade-svc`, runs publish signed input checkpoints over RabbitMQ so a verification worker replays timing before updating Redis leaderboards.",
         },
         {
-          label: "What is Tab Dev X-Ray?",
+          label: "Can I mute or tweak sound?",
           answer:
-            "During games, tapping Tab reveals live collision volumes, velocity vectors, and frame-time budgets overlaid right over the neon scene.",
+            "Tap the Audio icon in the bottom dock or press `M` anytime—the festival synth crossfades smoothly into each island's biome!",
         },
       ],
     },
+    tasks: [
+      {
+        id: "arcade-wheel",
+        title: "Spin the Pier Prize Wheel",
+        spiritInstruction:
+          "Walk up to the festival prize wheel (or hit 'Spin Prize Wheel') to get the boardwalk rolling!",
+        actionLabel: "Spin Prize Wheel",
+        completionNote:
+          "Click-click-click—lucky golden festival bonus!",
+      },
+      {
+        id: "arcade-rings",
+        title: "Catch 3 Sunset Sky Rings",
+        spiritInstruction:
+          "Tap 3 glowing golden rings floating above the arcade cabinets before they drift away!",
+        actionLabel: "Start Ring Catcher",
+        completionNote:
+          "3/3 sunset rings snagged cleanly—crowd goes wild!",
+      },
+      {
+        id: "arcade-trophy",
+        title: "Unlock the Ghost Lap Trophy",
+        spiritInstruction:
+          "Collect your Festival Trophy to record this chapter in your Satchel before sailing onward.",
+        actionLabel: "Claim Festival Trophy",
+        completionNote:
+          "Ghost Lap Trophy secured in your Satchel!",
+      },
+    ],
+  },
+  foundry: {
+    id: "foundry",
+    chapterNumber: 4,
+    name: "Clockwork Cove",
+    chapterTitle: "Chapter 4: The Builder's Mill",
+    subtitle: "Windmills, Waterwheels & Live Go Systems",
+    subdomainPrefix: "foundry",
+    audioBiome: "reactor-hum",
+    accentHex: "#0ea5e9",
+    orbitPosition: [24, 0.3, -15],
+    phase: 3,
+    summary:
+      "A sunny coastal engineering workshop powered by spinning windmills, brass waterwheels, and real Go microservices running beneath.",
+    atmosphere: {
+      skyZenith: "#0284c7",
+      skyHorizon: "#bae6fd",
+      fogColor: "#e0f2fe",
+      fogDensity: 0.0055,
+      waterDeep: "#075985",
+      waterShallow: "#38bdf8",
+      sandColor: "#fef08a",
+      grassColor: "#22c55e",
+      cliffColor: "#64748b",
+      sunColor: "#ffffff",
+      sunPosition: [44, 34, -40],
+      mountainColor: "#60a5fa",
+    },
+    companion: {
+      name: "Kori • Tinker",
+      title: "Workshop Apprentice",
+      vibeTag: "Crisp Sea-Breeze Engineering",
+      spiritColor: "#38bdf8",
+      greeting:
+        "Welcome to Clockwork Cove! That giant windmill turns our Go microservices downstairs. Let's inspect the blueprint and test the storm breaker!",
+      prompts: [
+        {
+          label: "What powers the backend?",
+          answer:
+            "Two Go services (`gateway-edge` + `passport-svc`), isolated PostgreSQL databases per service, Redis sliding-window rate limits, and RabbitMQ async event queues.",
+        },
+        {
+          label: "Why port 5433 for Docker DB?",
+          answer:
+            "Docker Compose maps Postgres to host port 5433 so it runs smoothly alongside any local PostgreSQL installation already using 5432.",
+        },
+      ],
+    },
+    tasks: [
+      {
+        id: "foundry-blueprint",
+        title: "Open System X-Ray Blueprint",
+        spiritInstruction:
+          "Flip on the X-Ray Blueprint (or press `X`) to see live trace IDs, EdDSA token status, and rate limits flowing through the workshop.",
+        actionLabel: "Inspect Live Telemetry",
+        completionNote:
+          "All Go conduits green—W3C trace IDs and sliding-window limits verified!",
+      },
+      {
+        id: "foundry-storm",
+        title: "Survive a Simulated Traffic Storm",
+        spiritInstruction:
+          "Hit 'Simulate Storm Surge' to push the windmill into overdrive, then flip the Circuit Breaker to stabilize the mill!",
+        actionLabel: "Test Storm Breaker",
+        completionNote:
+          "Circuit breaker snapped cleanly—zero dropped packets!",
+      },
+      {
+        id: "foundry-key",
+        title: "Forge the Circuit Breaker Key",
+        spiritInstruction:
+          "Grab your brass Circuit Breaker Key to finish the Builder's Mill story!",
+        actionLabel: "Claim Breaker Key",
+        completionNote:
+          "Circuit Breaker Key added to your Satchel!",
+      },
+    ],
   },
   signal: {
     id: "signal",
-    name: "Signal Spire",
-    subtitle: "Twilight Observatory, Audio & Devlogs",
+    chapterNumber: 5,
+    name: "Cliffside Lighthouse",
+    chapterTitle: "Chapter 5: Lanterns at Dusk",
+    subtitle: "Campfire Tales, Audio Mixer & Sky Lanterns",
     subdomainPrefix: "signal",
     audioBiome: "pirate-lofi",
-    accentHex: "#34d399",
-    orbitPosition: [-8.8, 1.5, 8.8],
+    accentHex: "#10b981",
+    orbitPosition: [-20, 0.4, 18],
     phase: 6,
     summary:
-      "Quiet twilight rooftop observatory hosting engineering postmortems, adaptive audio stems, and a 3D guestbook.",
+      "A peaceful dusk cliff overlooking the sea with a tall coastal lighthouse, crackling campfire, builder's diary, and floating sky lanterns.",
     atmosphere: {
-      skyZenith: "#031411",
-      skyHorizon: "#115e59",
-      fogColor: "#0a2c27",
-      fogDensity: 0.015,
-      waterDeep: "#03100e",
-      waterGlow: "#34d399",
-      islandCap: "#132a25",
-      islandRock: "#081714",
-      cloudColor: "#6ee7b7",
-      sunPosition: [-18, 11, 18],
+      skyZenith: "#1e3a8a",
+      skyHorizon: "#fb7185",
+      fogColor: "#f3d5de",
+      fogDensity: 0.006,
+      waterDeep: "#1e293b",
+      waterShallow: "#2dd4bf",
+      sandColor: "#fde68a",
+      grassColor: "#34d399",
+      cliffColor: "#78716c",
+      sunColor: "#ffe4e6",
+      sunPosition: [-42, 10, 48],
+      mountainColor: "#818cf8",
     },
     companion: {
-      name: "Nova // Echo",
-      personaTitle: "Late-Night Host",
-      vibeTag: "Cozy • Rooftop Lo-Fi",
+      name: "Kori • Ember",
+      title: "Lighthouse Keeper",
+      vibeTag: "Cozy Twilight Campfire",
+      spiritColor: "#34d399",
       greeting:
-        "Quiet frequency locked. Signal Spire slows everything down—enjoy the rooftop breeze, lo-fi chords, and deep-dive engineering notes.",
+        "You made it all the way to the Lighthouse at dusk! Warm your hands by the fire, tune the sea soundtrack, and send a sky lantern into the stars.",
       prompts: [
         {
-          label: "How does the background audio work?",
+          label: "Who built this universe?",
           answer:
-            "Zero MP3s downloaded on boot. A procedural Web Audio synthesizer mixes filtered noise and harmonic chords, and sweeps a 650 Hz low-pass filter when you open overlays.",
+            "Cosmodrome was designed and engineered end-to-end by Siddharth Shakya (`@musxsid`)—bringing 3D art, games, audio synthesis, and Go systems engineering into one living world.",
         },
         {
-          label: "How do I open system telemetry?",
+          label: "How does the dusk audio work?",
           answer:
-            "Press `X` or click the subtle Inspector button in the top bar anytime to inspect live Go Gateway traces and rate-limit budgets.",
+            "Every chord and wave breeze is generated live in your browser's Web Audio API—smoothly muffled behind glass whenever you open your Traveler's Brief.",
         },
       ],
     },
+    tasks: [
+      {
+        id: "signal-tune",
+        title: "Warm Up the Soundscape",
+        spiritInstruction:
+          "Adjust the volume slider or switch the audio mode to soak in the evening lighthouse chords.",
+        actionLabel: "Tune Evening Audio",
+        completionNote:
+          "Harmonic chords blend right into the twilight waves.",
+      },
+      {
+        id: "signal-journal",
+        title: "Read a Page of Sid's Journal",
+        spiritInstruction:
+          "Open the Builder's Diary by the campfire to read how Cosmodrome came together.",
+        actionLabel: "Read Builder's Journal",
+        completionNote:
+          "Story logged—every world now carries its own meaning!",
+      },
+      {
+        id: "signal-lantern",
+        title: "Release a Glowing Sky Lantern",
+        spiritInstruction:
+          "Write a short greeting or wish and launch your own warm sky lantern upward into the dusk horizon!",
+        actionLabel: "Launch Sky Lantern",
+        completionNote:
+          "Look up—your glowing lantern is drifting gracefully across the twilight sky!",
+      },
+    ],
   },
 };
 
@@ -301,9 +480,9 @@ export const RABBITMQ_TOPOLOGY = {
 
 export const ARTIFACT_IDS = [
   "explorer-compass",
-  "chaos-breaker-key",
   "prism-shader-core",
   "ghost-lap-trophy",
+  "chaos-breaker-key",
 ] as const;
 export type ArtifactId = (typeof ARTIFACT_IDS)[number];
 
@@ -318,31 +497,31 @@ export interface ArtifactMeta {
 export const ARTIFACT_CATALOG: Record<ArtifactId, ArtifactMeta> = {
   "explorer-compass": {
     id: "explorer-compass",
-    name: "Orbital Compass",
+    name: "Voyager Compass",
     originIsland: "hub",
-    description: "Issued automatically upon verifying your first Zero-Trust EdDSA Guest Passport.",
-    colorHex: "#38bdf8",
+    description: "Found in the Sunlit Harbor dock chest with your EdDSA Guest Passport.",
+    colorHex: "#f59e0b",
+  },
+  "prism-shader-core": {
+    id: "prism-shader-core",
+    name: "Prism Blossom Core",
+    originIsland: "studio",
+    description: "Earned after peeling back the Glass Atelier layers.",
+    colorHex: "#ec4899",
+  },
+  "ghost-lap-trophy": {
+    id: "ghost-lap-trophy",
+    name: "Festival Ring Trophy",
+    originIsland: "arcade",
+    description: "Won on the Sunset Pier boardwalk during Ring Catcher.",
+    colorHex: "#f97316",
   },
   "chaos-breaker-key": {
     id: "chaos-breaker-key",
     name: "Circuit Breaker Key",
     originIsland: "foundry",
-    description: "Awarded for surviving a simulated RabbitMQ fault in The Foundry.",
-    colorHex: "#f97316",
-  },
-  "prism-shader-core": {
-    id: "prism-shader-core",
-    name: "Prism Shader Core",
-    originIsland: "studio",
-    description: "Unlocks experimental refractive color filters across Cosmodrome worlds.",
-    colorHex: "#c084fc",
-  },
-  "ghost-lap-trophy": {
-    id: "ghost-lap-trophy",
-    name: "Ghost Lap Trophy",
-    originIsland: "arcade",
-    description: "Verified by the anti-cheat replay worker after clearing an Arcade milestone.",
-    colorHex: "#f472b6",
+    description: "Forged at Clockwork Cove after taming a simulated traffic surge.",
+    colorHex: "#0ea5e9",
   },
 };
 
