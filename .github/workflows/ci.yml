@@ -1,0 +1,49 @@
+name: Cosmodrome CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend-and-contracts:
+    name: TypeScript & Web Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm build
+
+  go-services:
+    name: Go Microservices Test & Vet
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+
+      - name: Vet and test Go microservices
+        run: |
+          for mod in services/*/go.mod; do
+            if [ -f "$mod" ]; then
+              dir="$(dirname "$mod")"
+              echo "Testing $dir"
+              (cd "$dir" && go vet ./... && go test -race ./...)
+            fi
+          done
