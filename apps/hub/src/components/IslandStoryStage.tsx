@@ -47,6 +47,7 @@ export function IslandStoryStage({
   const atm = island.atmosphere;
 
   const windmillPivotRef = useRef<THREE.Group>(null);
+  const watermillPivotRef = useRef<THREE.Group>(null);
   const gearRef = useRef<THREE.Group>(null);
   const wheelRef = useRef<THREE.Group>(null);
   const lanternBeamRef = useRef<THREE.Group>(null);
@@ -66,8 +67,13 @@ export function IslandStoryStage({
     const t = state.clock.elapsedTime;
 
     if (windmillPivotRef.current) {
-      const speed = storyState.stormSurge ? 4.2 : 0.75;
-      windmillPivotRef.current.rotation.y += dt * speed;
+      const speed = storyState.stormSurge ? 4.5 : 0.85;
+      windmillPivotRef.current.rotation.x += dt * speed;
+    }
+
+    if (watermillPivotRef.current) {
+      const speed = storyState.stormSurge ? 3.5 : 0.7;
+      watermillPivotRef.current.rotation.x += dt * speed;
     }
 
     if (gearRef.current) {
@@ -159,16 +165,16 @@ export function IslandStoryStage({
       {/* Chapter 2: Blossom Garden (Studio) */}
       {islandId === "studio" && (
         <group>
-          <ModelAsset url="/models/nature/tree_fat_fall.glb" position={[-3.8, 1.6, -2.4]} scale={1.55} />
-          <ModelAsset url="/models/nature/tree_fat_fall.glb" position={[3.8, 1.6, -2.0]} scale={1.45} />
-          <ModelAsset url="/models/nature/tree_detailed.glb" position={[0.4, 1.6, -3.8]} scale={1.3} />
-          <ModelAsset url="/models/fantasy-town/fountain-round-detail.glb" position={[0, 1.65, 0.2]} scale={1.35} />
-          <ModelAsset url="/models/fantasy-town/stall-green.glb" position={[-3.0, 1.65, 2.0]} rotation={[0, 0.6, 0]} scale={1.35} />
-          <ModelAsset url="/models/nature/flower_purpleA.glb" position={[2.2, 1.65, 2.3]} scale={1.35} />
-          <ModelAsset url="/models/nature/flower_yellowA.glb" position={[-1.6, 1.65, 3.0]} scale={1.35} />
+          <ModelAsset url="/models/nature/tree_oak.glb" position={[-2.2, 1.62, -2.8]} scale={2.3} />
+          <ModelAsset url="/models/nature/tree_fat_fall.glb" position={[3.8, 1.62, -2.0]} scale={2.4} />
+          <ModelAsset url="/models/nature/tree_detailed.glb" position={[1.4, 1.62, -3.5]} scale={2.2} />
+          <ModelAsset url="/models/fantasy-town/fountain-round-detail.glb" position={[0.4, 1.65, 0.2]} scale={1.45} />
+          <ModelAsset url="/models/fantasy-town/stall-green.glb" position={[3.5, 1.65, 1.6]} rotation={[0, -0.65, 0]} scale={1.45} />
+          <ModelAsset url="/models/nature/flower_purpleA.glb" position={[2.0, 1.65, 2.6]} scale={1.85} />
+          <ModelAsset url="/models/nature/flower_yellowA.glb" position={[-0.9, 1.65, 2.8]} scale={1.85} />
 
           {/* Interactive Deconstruct Art Piece Hovering Above Fountain */}
-          <mesh ref={sculptureRef} position={[0, 2.7, 0.2]}>
+          <mesh ref={sculptureRef} position={[0.4, 2.75, 0.2]}>
             <torusKnotGeometry args={[0.52, 0.16, 96, 20]} />
             <meshStandardMaterial
               color={storyState.studioTint}
@@ -241,14 +247,23 @@ export function IslandStoryStage({
       {/* Chapter 4: Clockwork Cove (Foundry) */}
       {islandId === "foundry" && (
         <group>
-          <ModelAsset url="/models/nature/tree_pineTallA_detailed.glb" position={[-3.8, 1.6, -2.5]} scale={1.35} />
-          <ModelAsset url="/models/nature/tree_oak.glb" position={[3.7, 1.6, -2.2]} scale={1.3} />
-          <ModelAsset url="/models/fantasy-town/watermill-wide.glb" position={[-2.1, 1.65, 0.4]} rotation={[0, 0.45, 0]} scale={1.2} />
-          <group ref={windmillPivotRef} position={[1.8, 1.65, -0.4]}>
-            <ModelAsset url="/models/fantasy-town/windmill.glb" position={[0, 0, 0]} scale={1.35} />
+          <ModelAsset url="/models/nature/tree_pineTallA_detailed.glb" position={[-3.4, 1.6, -2.6]} scale={2.1} />
+          <ModelAsset url="/models/nature/tree_oak.glb" position={[3.8, 1.6, -2.2]} scale={2.0} />
+          {/* Coastal Mill Tower + Elevated Spinning Windmill Sails */}
+          <ModelAsset url="/models/pirate/tower-complete-large.glb" position={[1.4, 1.65, -0.6]} scale={0.46} />
+          <group position={[1.4, 4.45, 0.45]} rotation={[0, Math.PI / 2, 0]}>
+            <group ref={windmillPivotRef}>
+              <ModelAsset url="/models/fantasy-town/windmill.glb" position={[0, 0, 0]} scale={1.15} />
+            </group>
           </group>
-          <group ref={gearRef} position={[0, 2.6, 2.2]}>
-            <ModelAsset url="/models/factory/cog-a.glb" position={[0, 0, 0]} scale={1.6} />
+          {/* Elevated Waterwheel Turning Beside the Cliff */}
+          <group position={[-2.2, 2.7, 0.6]} rotation={[0, 0.35, 0]}>
+            <group ref={watermillPivotRef}>
+              <ModelAsset url="/models/fantasy-town/watermill-wide.glb" position={[0, 0, 0]} scale={1.15} />
+            </group>
+          </group>
+          <group ref={gearRef} position={[-0.2, 2.55, 2.3]}>
+            <ModelAsset url="/models/factory/cog-a.glb" position={[0, 0, 0]} scale={1.5} />
           </group>
           <ModelAsset url="/models/fantasy-town/lantern.glb" position={[2.6, 1.65, 2.8]} scale={1.55} />
           {storyState.stormSurge && (

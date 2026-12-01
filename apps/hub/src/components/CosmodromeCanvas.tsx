@@ -5,10 +5,11 @@ import { AdaptiveQualityMonitor, CameraRig, getDprForTier } from "@cosmodrome/th
 import { Environment, Lightformer } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
 import { Bloom, EffectComposer } from "@react-three/postprocessing";
+import { useState } from "react";
 import * as THREE from "three";
 import { ArchipelagoWorld } from "./ArchipelagoWorld";
+import { IslandPet } from "./IslandPets";
 import { IslandStoryStage, type StoryInteractiveState } from "./IslandStoryStage";
-import { KoriSpirit } from "./KoriSpirit";
 import { SkyAndSea } from "./SkyAndSea";
 
 export interface CosmodromeCanvasProps {
@@ -16,8 +17,10 @@ export interface CosmodromeCanvasProps {
   readonly isStoryMode: boolean;
   readonly onSelectIsland: (id: IslandId) => void;
   readonly onHoverIsland?: () => void;
-  readonly guideOpen: boolean;
-  readonly onClickSpirit: () => void;
+  readonly petSpeechBubble: string | null;
+  readonly isPetSpeaking: boolean;
+  readonly onPetTap: () => void;
+  readonly onPetDragRelease: () => void;
   readonly mood: WorldMood;
   readonly quality: QualityTier;
   readonly onFpsSample: (fps: number) => void;
@@ -34,8 +37,10 @@ export function CosmodromeCanvas({
   isStoryMode,
   onSelectIsland,
   onHoverIsland,
-  guideOpen,
-  onClickSpirit,
+  petSpeechBubble,
+  isPetSpeaking,
+  onPetTap,
+  onPetDragRelease,
   mood,
   quality,
   onFpsSample,
@@ -46,6 +51,7 @@ export function CosmodromeCanvas({
   onCatchRing,
   onSpinWheel,
 }: CosmodromeCanvasProps) {
+  const [petDragging, setPetDragging] = useState(false);
   const island = ISLANDS[activeIsland];
   const blueprint = mood === "blueprint";
 
@@ -61,7 +67,6 @@ export function CosmodromeCanvas({
         toneMappingExposure: 1.05,
       }}
     >
-      {/* Warm Sunlit Studio Environment Reflections */}
       <Environment resolution={128}>
         <Lightformer
           form="circle"
@@ -80,7 +85,6 @@ export function CosmodromeCanvas({
         />
       </Environment>
 
-      {/* Warm Hemisphere Sky-to-Sand Bounce Lighting */}
       <hemisphereLight
         args={[island.atmosphere.skyZenith, island.atmosphere.sandColor, 0.92]}
       />
@@ -121,12 +125,15 @@ export function CosmodromeCanvas({
         />
       )}
 
-      <KoriSpirit
+      <IslandPet
         activeIsland={activeIsland}
         isStoryMode={isStoryMode}
-        guideOpen={guideOpen}
-        onClickSpirit={onClickSpirit}
-        onHoverSpirit={onHoverIsland}
+        speechBubble={petSpeechBubble}
+        isSpeaking={isPetSpeaking}
+        onPetTap={onPetTap}
+        onPetDragRelease={onPetDragRelease}
+        onHoverPet={onHoverIsland}
+        onDragLockChange={setPetDragging}
         audioEnergyRef={audioEnergyRef}
       />
 
@@ -134,6 +141,7 @@ export function CosmodromeCanvas({
         focusPoint={island.orbitPosition}
         isOverworldOverview={!isStoryMode && activeIsland === "hub"}
         isStoryMode={isStoryMode}
+        controlsLocked={petDragging}
       />
       <AdaptiveQualityMonitor tier={quality} onFpsSample={onFpsSample} />
 

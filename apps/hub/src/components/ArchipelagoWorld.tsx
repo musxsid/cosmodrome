@@ -53,7 +53,7 @@ export function ArchipelagoWorld({
     }
 
     if (windmillSpinRef.current) {
-      windmillSpinRef.current.rotation.y += dt * 0.6;
+      windmillSpinRef.current.rotation.x += dt * 0.65;
     }
   });
 
@@ -133,11 +133,13 @@ export function ArchipelagoWorld({
 
             {id === "foundry" && (
               <group>
-                <ModelAsset url="/models/fantasy-town/watermill-wide.glb" position={[-1.4, 1.3, 0.2]} rotation={[0, 0.4, 0]} scale={1.0} />
-                <group ref={windmillSpinRef} position={[1.4, 1.3, -0.4]}>
-                  <ModelAsset url="/models/fantasy-town/windmill.glb" scale={1.15} />
+                <ModelAsset url="/models/pirate/tower-complete-large.glb" position={[1.2, 1.3, -0.4]} scale={0.38} />
+                <group position={[1.2, 3.6, 0.45]} rotation={[0, Math.PI / 2, 0]}>
+                  <group ref={windmillSpinRef}>
+                    <ModelAsset url="/models/fantasy-town/windmill.glb" scale={0.95} />
+                  </group>
                 </group>
-                <ModelAsset url="/models/nature/tree_pineTallA_detailed.glb" position={[-2.4, 1.28, -1.6]} scale={1.1} />
+                <ModelAsset url="/models/nature/tree_pineTallA_detailed.glb" position={[-2.2, 1.28, -1.5]} scale={1.85} />
               </group>
             )}
 
