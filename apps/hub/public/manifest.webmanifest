@@ -1,0 +1,9 @@
+{
+  "name": "Cosmodrome OS",
+  "short_name": "Cosmodrome",
+  "description": "Living 3D Spatial Operating System & Multi-Domain Portfolio",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#38bdf8"
+}
