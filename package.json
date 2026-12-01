@@ -1,0 +1,23 @@
+{
+  "name": "flagship-archipelago",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Living 3D Spatial OS multi-domain flagship portfolio and microservices platform",
+  "packageManager": "pnpm@10.12.1",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "infra:up": "docker compose -f infra/docker/compose.yaml up -d",
+    "infra:down": "docker compose -f infra/docker/compose.yaml down",
+    "infra:logs": "docker compose -f infra/docker/compose.yaml logs -f"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.13",
+    "typescript": "^7.0.2"
+  }
+}
