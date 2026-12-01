@@ -40,12 +40,18 @@ export interface CompanionPrompt {
   readonly answer: string;
 }
 
+export type PetSpecies = "fox" | "songbird" | "cat" | "turtle" | "sprite";
+
 export interface CompanionProfile {
   readonly name: string;
+  readonly species: PetSpecies;
   readonly title: string;
   readonly vibeTag: string;
   readonly greeting: string;
   readonly spiritColor: string;
+  readonly voicePitch: number;
+  readonly voiceRate: number;
+  readonly petReactions: readonly string[];
   readonly prompts: readonly CompanionPrompt[];
 }
 
@@ -100,11 +106,19 @@ export const ISLANDS: Record<IslandId, IslandManifest> = {
     },
     companion: {
       name: "Kori",
-      title: "Lantern Spirit Guide",
+      species: "fox",
+      title: "Harbor Lantern Fox",
       vibeTag: "Warm Morning Breeze",
       spiritColor: "#fbbf24",
+      voicePitch: 1.18,
+      voiceRate: 1.02,
+      petReactions: [
+        "Yip! That tickles, traveler!",
+        "My lantern tail glows brighter when you pet me!",
+        "Let's light the harbor and set sail!",
+      ],
       greeting:
-        "Oh! A traveler washed ashore at Sunlit Harbor! Don't worry—I'm Kori. Follow my little lanterns and we'll wake the harbor and explore all four islands together.",
+        "Oh! A traveler washed ashore at Sunlit Harbor! I'm Kori the Lantern Fox. Tap or drag me anytime, or turn on your mic to talk—let's light the harbor first!",
       prompts: [
         {
           label: "Where am I?",
@@ -181,12 +195,20 @@ export const ISLANDS: Record<IslandId, IslandManifest> = {
       mountainColor: "#c4b5fd",
     },
     companion: {
-      name: "Kori • Atelier",
-      title: "Curator Sprite",
+      name: "Pip",
+      species: "songbird",
+      title: "Blossom Songbird",
       vibeTag: "Golden Cherry Blossoms",
       spiritColor: "#f472b6",
+      voicePitch: 1.32,
+      voiceRate: 1.06,
+      petReactions: [
+        "Chirp chirp! Love the cherry breeze!",
+        "Wheee! Look at my blossom feathers flutter!",
+        "Let's peel back the sculpture layers!",
+      ],
       greeting:
-        "Smell the warm cherry blossoms? Welcome to the Glass Atelier. Let's peel back the hidden art layers and paint the garden sunlight together.",
+        "Tweet! Welcome to Blossom Garden! I'm Pip the Songbird. Drag the Layer Peel slider to peek at the wireframe skeleton underneath!",
       prompts: [
         {
           label: "What's the Layer Peel slider?",
@@ -258,12 +280,20 @@ export const ISLANDS: Record<IslandId, IslandManifest> = {
       mountainColor: "#a855f7",
     },
     companion: {
-      name: "Kori • Spark",
-      title: "Festival Host",
+      name: "Mochi",
+      species: "cat",
+      title: "Boardwalk Spark Cat",
       vibeTag: "Warm Boardwalk Sunset",
       spiritColor: "#fb923c",
+      voicePitch: 1.24,
+      voiceRate: 1.08,
+      petReactions: [
+        "Meow! High five, player!",
+        "Purrrr... ready to beat the Sunset Ring record?",
+        "Spin that prize wheel!",
+      ],
       greeting:
-        "Hear the boardwalk synth? The Sunset Pier Festival is live! Give the wooden prize wheel a spin and catch floating rings over the pier.",
+        "Mew! Welcome to the Sunset Pier Festival! I'm Mochi! Spin the prize wheel or challenge my Ring Catcher mini-game right above the arcade!",
       prompts: [
         {
           label: "How does anti-cheat work later?",
@@ -335,12 +365,20 @@ export const ISLANDS: Record<IslandId, IslandManifest> = {
       mountainColor: "#60a5fa",
     },
     companion: {
-      name: "Kori • Tinker",
-      title: "Workshop Apprentice",
+      name: "Bramble",
+      species: "turtle",
+      title: "Clockwork Brass Turtle",
       vibeTag: "Crisp Sea-Breeze Engineering",
       spiritColor: "#38bdf8",
+      voicePitch: 0.94,
+      voiceRate: 0.98,
+      petReactions: [
+        "Clink-clink! My brass gear shell is humming smoothly!",
+        "Easy on the shell, chief—that powers two Go servers!",
+        "Ready to test the Storm Circuit Breaker?",
+      ],
       greeting:
-        "Welcome to Clockwork Cove! That giant windmill turns our Go microservices downstairs. Let's inspect the blueprint and test the storm breaker!",
+        "Ahoy, engineer! I'm Bramble the Brass Turtle. Beneath this windmill run Go microservices and Redis rate limits—let's test the Storm Surge!",
       prompts: [
         {
           label: "What powers the backend?",
@@ -412,12 +450,20 @@ export const ISLANDS: Record<IslandId, IslandManifest> = {
       mountainColor: "#818cf8",
     },
     companion: {
-      name: "Kori • Ember",
-      title: "Lighthouse Keeper",
+      name: "Luma",
+      species: "sprite",
+      title: "Dusk Firefly Deer",
       vibeTag: "Cozy Twilight Campfire",
       spiritColor: "#34d399",
+      voicePitch: 1.12,
+      voiceRate: 0.95,
+      petReactions: [
+        "Mmm... the campfire feels so warm tonight.",
+        "Make a wish and send a lantern into the stars!",
+        "Listen to those twilight ocean chords.",
+      ],
       greeting:
-        "You made it all the way to the Lighthouse at dusk! Warm your hands by the fire, tune the sea soundtrack, and send a sky lantern into the stars.",
+        "Good evening, traveler. I'm Luma. Warm up by the campfire, flip through Sid's journal, and release a glowing sky lantern into the dusk.",
       prompts: [
         {
           label: "Who built this universe?",
