@@ -13,12 +13,14 @@
     "three": "^0.175.0"
   },
   "peerDependencies": {
-    "@react-three/fiber": "^9.1.0",
+    "@react-three/drei": "^10.0.8",
+    "@react-three/fiber": "^9.7.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@react-three/fiber": "^9.1.0",
+    "@react-three/drei": "^10.0.8",
+    "@react-three/fiber": "^9.7.0",
     "@types/react": "^19.1.0",
     "@types/three": "^0.175.0",
     "react": "^19.1.0",

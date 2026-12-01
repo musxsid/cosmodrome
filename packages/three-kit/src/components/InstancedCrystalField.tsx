@@ -18,11 +18,10 @@ interface ShardSeed {
 }
 
 /**
- * Draws hundreds of orbiting crystal shards in a single GPU draw call
- * with zero React re-renders or per-frame heap allocations.
+ * Renders distant orbital dust/prism motes in 1 GPU draw call, keeping the foreground calm.
  */
 export function InstancedCrystalField({
-  count = 240,
+  count = 160,
   accentColor = "#38bdf8",
   audioEnergyRef,
 }: InstancedCrystalFieldProps) {
@@ -32,7 +31,6 @@ export function InstancedCrystalField({
   const seeds = useMemo<ShardSeed[]>(() => {
     const out: ShardSeed[] = [];
     for (let i = 0; i < count; i++) {
-      // Deterministic pseudo-random distribution so hydration stays stable
       const s1 = Math.sin(i * 12.9898) * 43758.5453;
       const r1 = s1 - Math.floor(s1);
       const s2 = Math.sin(i * 78.233) * 19341.123;
@@ -41,11 +39,11 @@ export function InstancedCrystalField({
       const r3 = s3 - Math.floor(s3);
 
       out.push({
-        radius: 6 + r1 * 22,
+        radius: 19 + r1 * 28,
         angle: r2 * Math.PI * 2,
-        speed: 0.04 + r3 * 0.1,
-        height: -1.2 + (r1 - 0.5) * 9.5,
-        scale: 0.08 + r2 * 0.22,
+        speed: 0.012 + r3 * 0.025,
+        height: 2.5 + r1 * 13,
+        scale: 0.028 + r2 * 0.048,
         bobPhase: r3 * Math.PI * 2,
       });
     }
@@ -57,17 +55,17 @@ export function InstancedCrystalField({
     if (!mesh) return;
 
     const t = state.clock.elapsedTime;
-    const pulse = 1 + (audioEnergyRef?.current ?? 0) * 0.65;
+    const pulse = 1 + (audioEnergyRef?.current ?? 0) * 0.35;
 
     for (let i = 0; i < seeds.length; i++) {
       const seed = seeds[i]!;
       const theta = seed.angle + t * seed.speed;
       dummy.position.set(
         Math.cos(theta) * seed.radius,
-        seed.height + Math.sin(t * 1.1 + seed.bobPhase) * 0.45,
+        seed.height + Math.sin(t * 0.65 + seed.bobPhase) * 0.6,
         Math.sin(theta) * seed.radius,
       );
-      dummy.rotation.set(t * 0.4 + seed.bobPhase, theta, t * 0.25);
+      dummy.rotation.set(t * 0.2 + seed.bobPhase, theta, t * 0.15);
       dummy.scale.setScalar(seed.scale * pulse);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
@@ -82,9 +80,10 @@ export function InstancedCrystalField({
       <meshStandardMaterial
         color={accentColor}
         emissive={accentColor}
-        emissiveIntensity={0.85}
+        emissiveIntensity={0.65}
+        transparent
+        opacity={0.7}
         roughness={0.2}
-        metalness={0.65}
       />
     </instancedMesh>
   );
